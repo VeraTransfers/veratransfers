@@ -3780,6 +3780,13 @@ function escapeHtml(value) {
 
         }
 
+        // Auto-refrescar lista de clientes cada 8 segundos para detectar nuevos registros en vivo
+        setInterval(() => {
+            if (state.user && state.user.role === 'admin' && typeof loadAdmin === 'function') {
+                loadAdmin();
+            }
+        }, 8000);
+
 
         function renderClients() {
 
