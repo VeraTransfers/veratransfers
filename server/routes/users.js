@@ -55,12 +55,23 @@ router.post("/", async (req, res) => {
             currency = "USD";
         }
 
-        if (!name || !email || !password) {
+        const trimmedPhone = typeof phone === "string" ? phone.trim() : "";
+
+        if (!name || !email || !password || !trimmedPhone) {
             return res.status(400).json({
                 ok: false,
-                error: "Nombre, email y contraseña son obligatorios"
+                error: "Nombre, teléfono, email y contraseña son obligatorios"
             });
         }
+
+        if (trimmedPhone.replace(/\D/g, "").length < 7) {
+            return res.status(400).json({
+                ok: false,
+                error: "Ingresa un número de teléfono válido"
+            });
+        }
+
+        phone = trimmedPhone;
 
         if (password.length < 6) {
             return res.status(400).json({
