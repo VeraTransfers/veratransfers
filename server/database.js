@@ -190,6 +190,17 @@ function initSQLite() {
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             accepted_at DATETIME
         );
+
+        CREATE TABLE IF NOT EXISTS support_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            sender_role TEXT NOT NULL,
+            sender_name TEXT,
+            message TEXT NOT NULL,
+            read_by_admin INTEGER NOT NULL DEFAULT 0,
+            read_by_client INTEGER NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
     `);
 
     // Crear índices
@@ -204,7 +215,8 @@ function initSQLite() {
         'CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_logs(actor_user_id)',
         'CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id)',
         'CREATE INDEX IF NOT EXISTS idx_accounts_user ON accounts(user_id)',
-        'CREATE INDEX IF NOT EXISTS idx_cards_user ON cards(user_id)'
+        'CREATE INDEX IF NOT EXISTS idx_cards_user ON cards(user_id)',
+        'CREATE INDEX IF NOT EXISTS idx_support_messages_user ON support_messages(user_id, created_at)'
     ];
     for (const idx of indexes) {
         sqlite.exec(idx);
@@ -306,7 +318,9 @@ async function initPG() {
     pool = new Pool({
         connectionString: dbUrl,
         ssl: isLocalhost ? false : { rejectUnauthorized: false },
-        connectionTimeoutMillis: 3000
+        connectionTimeoutMillis: 15000,
+        max: process.env.VERCEL ? 3 : 10,
+        idleTimeoutMillis: 30000
     });
 
     // Probar conexión
@@ -459,6 +473,19 @@ async function initPG() {
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             accepted_at TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS support_messages (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            sender_role TEXT NOT NULL,
+            sender_name TEXT,
+            message TEXT NOT NULL,
+            read_by_admin INTEGER NOT NULL DEFAULT 0,
+            read_by_client INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_support_messages_user ON support_messages(user_id, created_at);
     `);
 
     // Migraciones
@@ -482,7 +509,7 @@ async function initPG() {
 }
 
 /* ============================================================
-   INICIALIZACIÓN GENERAL (AUTO-FALLBACK)
+   INICIALIZACIÓN GENERAL (RESILIENTE)
 ============================================================ */
 async function initDB() {
     if (forceSQLite) {
@@ -490,13 +517,31 @@ async function initDB() {
         return;
     }
 
-    try {
-        await initPG();
-    } catch (err) {
-        console.warn("⚠️ No se pudo conectar a PostgreSQL (el proyecto en Supabase puede estar pausado o inactivo).");
-        console.warn(`Detalle del error: ${err.message}`);
+    const isProduction = !!process.env.VERCEL || process.env.NODE_ENV === "production";
+    let lastError = null;
+    const maxAttempts = isProduction ? 3 : 2;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+            await initPG();
+            return;
+        } catch (err) {
+            lastError = err;
+            console.warn(`[DB] Intento ${attempt}/${maxAttempts} de conexión a PostgreSQL: ${err.message}`);
+            if (attempt < maxAttempts) {
+                await new Promise(r => setTimeout(r, 1000 * attempt));
+            }
+        }
+    }
+
+    // NUNCA degradar a SQLite en producción para evitar discrepancias de clientes (split-brain)
+    if (!isProduction) {
+        console.warn("⚠️ No se pudo conectar a PostgreSQL tras los intentos (entorno local).");
         console.log("🔄 Activando modo local SQLite automáticamente...");
         initSQLite();
+    } else {
+        console.error("❌ Error crítico en producción: no se pudo conectar a PostgreSQL (Supabase):", lastError?.message);
+        throw lastError;
     }
 }
 
@@ -505,10 +550,8 @@ async function ensureDBReady() {
     if (!activeEngine) {
         if (!initPromise) {
             initPromise = initDB().catch((err) => {
-                console.error("Error crítico inicializando base de datos:", err);
-                if (!activeEngine) {
-                    initSQLite();
-                }
+                initPromise = null; // Permite reintentar en la próxima solicitud
+                throw err;
             });
         }
         await initPromise;

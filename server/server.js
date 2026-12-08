@@ -11,6 +11,7 @@ const accountRouter = require("./routes/account");
 const adminRouter = require("./routes/admin");
 const cardRouter = require("./routes/card");
 const loansRouter = require("./routes/loans");
+const supportRouter = require("./routes/support");
 
 const app = express();
 
@@ -100,6 +101,11 @@ TARJETAS
 app.use(
 "/api/card",
 cardRouter
+);
+
+app.use(
+"/api/support",
+supportRouter
 );
 
 /* =========================================
