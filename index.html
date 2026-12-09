@@ -2218,6 +2218,13 @@
                             USD
                         </div>
 
+                        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:18px;">
+                            <button type="button" onclick="document.getElementById('tabBtnTransferir')?.click()" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.25); border-radius:10px; padding:8px 4px; font-size:12px; font-weight:700; cursor:pointer;">💸 Send</button>
+                            <button type="button" onclick="document.getElementById('qrModal')?.classList.remove('hidden')" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.25); border-radius:10px; padding:8px 4px; font-size:12px; font-weight:700; cursor:pointer;">📱 My QR</button>
+                            <button type="button" onclick="document.getElementById('cardDisplay')?.scrollIntoView({behavior:'smooth'})" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.25); border-radius:10px; padding:8px 4px; font-size:12px; font-weight:700; cursor:pointer;">💳 Card</button>
+                            <button type="button" onclick="openClientSupportTab()" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.25); border-radius:10px; padding:8px 4px; font-size:12px; font-weight:700; cursor:pointer;">💬 Support</button>
+                        </div>
+
                     </div>
 
 
@@ -2275,6 +2282,32 @@
                             <div class="info-row">
 
                                 <span class="info-label">
+                                    Routing (ABA)
+                                </span>
+
+                                <span class="info-value" style="display:flex; align-items:center; gap:6px;">
+                                    <code>021000021</code>
+                                    <button type="button" onclick="copyBankField('021000021','Routing ABA')" style="border:1px solid #E4E4EB; background:#F7F8FA; border-radius:6px; padding:2px 7px; font-size:11px; cursor:pointer;">Copiar</button>
+                                </span>
+
+                            </div>
+
+                            <div class="info-row">
+
+                                <span class="info-label">
+                                    SWIFT / BIC
+                                </span>
+
+                                <span class="info-value" style="display:flex; align-items:center; gap:6px;">
+                                    <code>VERAUS33XXX</code>
+                                    <button type="button" onclick="copyBankField('VERAUS33XXX','SWIFT/BIC')" style="border:1px solid #E4E4EB; background:#F7F8FA; border-radius:6px; padding:2px 7px; font-size:11px; cursor:pointer;">Copiar</button>
+                                </span>
+
+                            </div>
+
+                            <div class="info-row">
+
+                                <span class="info-label">
                                     Status
                                 </span>
 
@@ -2287,6 +2320,12 @@
 
                             </div>
 
+                        </div>
+
+                        <div style="margin-top:14px; display:flex; justify-content:flex-end;">
+                            <button type="button" onclick="openAccountStatement()" style="border:1px solid #d5e0da; background:#F7F8FA; color:#511C87; border-radius:10px; padding:8px 14px; font-size:12.5px; font-weight:700; cursor:pointer;">
+                                📄 Estado / Certificado de Cuenta
+                            </button>
                         </div>
 
                     </div>
@@ -2593,16 +2632,59 @@
                 <div id="tabInversiones" class="tab-panel">
                     <div class="panel balance-panel" style="background: linear-gradient(135deg, #3D1565, #511C87);">
                         <div class="stat-label">Total Invested Capital</div>
-                        <div class="stat-value">$0.00</div>
-                        <div style="margin-top:8px;font-size:13px;opacity:.8;">USD</div>
+                        <div class="stat-value" id="investedCapitalValue">$0.00</div>
+                        <div style="margin-top:8px;font-size:13px;opacity:.8;">USD • Rendimientos diarios garantizados</div>
                     </div>
-                    
+
                     <div class="panel" style="margin-top:24px;">
-                        <div class="panel-title">Investment Plans</div>
-                        <div style="color:#7A7682; font-size: 14px; margin-bottom: 16px;">
-                            Grow your capital with our secure investment plans. Interest is paid daily.
+                        <div class="panel-title">Planes de Inversión VeraTransfers</div>
+                        <div style="color:#69756f; font-size:14px; margin-bottom:16px;">
+                            Calcula tu rendimiento y solicita activación directa con tu asesor.
                         </div>
-                        <button class="primary-btn" onclick="alert('This feature will be available soon.')">Explore Plans</button>
+
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:14px; margin-bottom:20px;">
+                            <div style="border:1px solid #E4E4EB; border-radius:12px; padding:16px; background:#fff;">
+                                <div style="font-size:12px; font-weight:700; color:#511C87;">AHORRO FLEXIBLE</div>
+                                <div style="font-size:22px; font-weight:800; margin:6px 0;">4.8% <span style="font-size:12px; font-weight:600; color:#69756f;">APY</span></div>
+                                <div style="font-size:13px; color:#69756f; margin-bottom:12px;">Liquidez diaria. Desde $500 USD.</div>
+                                <button type="button" onclick="selectInvestmentPlan('Ahorro Flexible (4.8% APY)', 4.8)" style="width:100%; background:#EFE8FA; color:#511C87; border:none; border-radius:9px; padding:9px; font-weight:700; cursor:pointer;">Calcular / Solicitar</button>
+                            </div>
+                            <div style="border:1.5px solid #511C87; border-radius:12px; padding:16px; background:#FAF7FF;">
+                                <div style="font-size:12px; font-weight:700; color:#511C87;">PLAZO FIJO 90 DÍAS</div>
+                                <div style="font-size:22px; font-weight:800; margin:6px 0;">6.5% <span style="font-size:12px; font-weight:600; color:#69756f;">APY</span></div>
+                                <div style="font-size:13px; color:#69756f; margin-bottom:12px;">Rendimiento garantizado. Desde $1,000 USD.</div>
+                                <button type="button" onclick="selectInvestmentPlan('Plazo Fijo 90 Días (6.5% APY)', 6.5)" style="width:100%; background:#511C87; color:#fff; border:none; border-radius:9px; padding:9px; font-weight:700; cursor:pointer;">Calcular / Solicitar</button>
+                            </div>
+                            <div style="border:1px solid #E4E4EB; border-radius:12px; padding:16px; background:#fff;">
+                                <div style="font-size:12px; font-weight:700; color:#511C87;">PORTAFOLIO CRECIMIENTO</div>
+                                <div style="font-size:22px; font-weight:800; margin:6px 0;">9.2% <span style="font-size:12px; font-weight:600; color:#69756f;">APY</span></div>
+                                <div style="font-size:13px; color:#69756f; margin-bottom:12px;">Plazo 180 días. Desde $5,000 USD.</div>
+                                <button type="button" onclick="selectInvestmentPlan('Portafolio Crecimiento (9.2% APY)', 9.2)" style="width:100%; background:#EFE8FA; color:#511C87; border:none; border-radius:9px; padding:9px; font-weight:700; cursor:pointer;">Calcular / Solicitar</button>
+                            </div>
+                        </div>
+
+                        <div id="investCalculatorPanel" style="background:#F7F8FA; border:1px solid #E4E4EB; border-radius:12px; padding:16px;">
+                            <div style="font-weight:700; margin-bottom:10px; color:#1D1A21;">Calculadora de Rendimiento — <span id="selectedPlanName">Plazo Fijo 90 Días (6.5% APY)</span></div>
+                            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+                                <div style="flex:1; min-width:150px;">
+                                    <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">Monto a invertir (USD)</label>
+                                    <input type="number" id="investAmountInput" value="5000" min="100" step="100" oninput="recalcInvestment()" style="width:100%; padding:10px; border:1px solid #d5e0da; border-radius:8px;">
+                                </div>
+                                <div style="flex:1; min-width:130px;">
+                                    <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">Plazo (meses)</label>
+                                    <select id="investMonthsInput" onchange="recalcInvestment()" style="width:100%; padding:10px; border:1px solid #d5e0da; border-radius:8px; background:#fff;">
+                                        <option value="3">3 meses</option>
+                                        <option value="6" selected>6 meses</option>
+                                        <option value="12">12 meses</option>
+                                    </select>
+                                </div>
+                                <div style="flex:1; min-width:170px; background:#fff; border:1px solid #E4E4EB; border-radius:8px; padding:9px 12px;">
+                                    <div style="font-size:11px; color:#69756f;">Ganancia estimada</div>
+                                    <div id="investProjectedReturn" style="font-size:18px; font-weight:800; color:#15803d;">+$162.50 USD</div>
+                                </div>
+                                <button type="button" onclick="requestSelectedInvestment()" style="background:#511C87; color:#fff; border:none; border-radius:10px; padding:11px 18px; font-weight:700; cursor:pointer;">Solicitar Activación</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -3913,14 +3995,23 @@ function renderClientMovements() {
                             </div>
                         </div>
 
-                        <div
-                            style="
-                                font-weight:800;
-                                white-space:nowrap;
-                                color:${isCredit ? "#511C87" : "#9b2c2c"};
-                            "
-                        >
-                            ${amountText}
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <div
+                                style="
+                                    font-weight:800;
+                                    white-space:nowrap;
+                                    color:${isCredit ? "#511C87" : "#9b2c2c"};
+                                "
+                            >
+                                ${amountText}
+                            </div>
+                            <button
+                                type="button"
+                                onclick="openMovementReceipt(${movements.indexOf(movement)})"
+                                style="border:1px solid #E4E4EB; background:#F7F8FA; color:#1D1A21; border-radius:8px; padding:5px 9px; font-size:11.5px; font-weight:700; cursor:pointer;"
+                            >
+                                🧾 Recibo
+                            </button>
                         </div>
                     </div>
                 `;
@@ -6938,6 +7029,134 @@ function escapeHtml(value) {
             }
         });
     }
+
+    /* =========================
+       FUNCIONES BANCARIAS ADICIONALES (RECIBOS, COPIAR, INVERSIONES)
+    ========================= */
+    window.copyBankField = async function(value, label) {
+        try {
+            await navigator.clipboard.writeText(value);
+            showToast(`${label} copiado: ${value}`, "success");
+        } catch {
+            showToast(`${label}: ${value}`, "info");
+        }
+    };
+
+    window.openAccountStatement = function() {
+        const holder = document.getElementById("accountHolder")?.textContent || state.user?.name || "Cliente";
+        const acc = document.getElementById("accountId")?.textContent || "VT-000000";
+        const bal = document.getElementById("clientBalance")?.textContent || "$0.00";
+        const cur = document.getElementById("accountCurrency")?.textContent || "USD";
+        const w = window.open("", "_blank", "width=720,height=760");
+        if (!w) {
+            showToast("Permite las ventanas emergentes para ver tu certificado.", "error");
+            return;
+        }
+        w.document.write(`
+            <!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Certificado de Cuenta - VeraTransfers</title>
+            <style>body{font-family:Arial,sans-serif;padding:36px;color:#1D1A21;max-width:640px;margin:auto}
+            .hdr{background:#511C87;color:#fff;padding:20px 24px;border-radius:12px;display:flex;justify-content:space-between;align-items:center}
+            .box{border:1px solid #E4E4EB;border-radius:12px;padding:20px;margin-top:20px}
+            .row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #F0F0F5}
+            .row:last-child{border-bottom:none}.btn{margin-top:20px;background:#511C87;color:#fff;border:none;padding:11px 18px;border-radius:8px;font-weight:700;cursor:pointer}
+            @media print{.btn{display:none}}</style></head><body>
+            <div class="hdr"><div><h2 style="margin:0">VeraTransfers</h2><div style="font-size:12px;opacity:.85">Certificado Oficial de Cuenta</div></div><div>Fecha: ${new Date().toLocaleDateString("es-ES")}</div></div>
+            <div class="box">
+                <div class="row"><span>Titular</span><strong>${escapeHtml(holder)}</strong></div>
+                <div class="row"><span>Número de Cuenta</span><strong>${escapeHtml(acc)}</strong></div>
+                <div class="row"><span>Routing (ABA)</span><strong>021000021</strong></div>
+                <div class="row"><span>SWIFT / BIC</span><strong>VERAUS33XXX</strong></div>
+                <div class="row"><span>Moneda</span><strong>${escapeHtml(cur)}</strong></div>
+                <div class="row"><span>Saldo Disponible</span><strong>${escapeHtml(bal)}</strong></div>
+                <div class="row"><span>Estado</span><strong style="color:#15803d">Activa y Verificada</strong></div>
+            </div>
+            <button class="btn" onclick="window.print()">Imprimir / Guardar PDF</button>
+            </body></html>
+        `);
+        w.document.close();
+    };
+
+    window.openMovementReceipt = function(idx) {
+        const m = (state.movements || [])[idx];
+        if (!m) return;
+        const holder = document.getElementById("accountHolder")?.textContent || state.user?.name || "Cliente";
+        const acc = document.getElementById("accountId")?.textContent || "VT-000000";
+        const isCredit = m.direction === "credit";
+        const amt = new Intl.NumberFormat("en-US", { style: "currency", currency: m.currency || "USD" }).format(Number(m.amount || 0));
+        const w = window.open("", "_blank", "width=560,height=640");
+        if (!w) {
+            showToast("Permite las ventanas emergentes para ver el recibo.", "error");
+            return;
+        }
+        w.document.write(`
+            <!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Comprobante ${escapeHtml(m.reference || "")}</title>
+            <style>body{font-family:Arial,sans-serif;padding:30px;color:#1D1A21;max-width:500px;margin:auto}
+            .card{border:1px solid #E4E4EB;border-radius:14px;padding:24px}
+            .amt{font-size:28px;font-weight:800;color:${isCredit ? "#511C87" : "#9b2c2c"};margin:12px 0}
+            .row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #F0F0F5;font-size:14px}
+            .btn{margin-top:18px;width:100%;background:#511C87;color:#fff;border:none;padding:11px;border-radius:8px;font-weight:700;cursor:pointer}
+            @media print{.btn{display:none}}</style></head><body>
+            <div class="card">
+                <div style="font-weight:800;color:#511C87;font-size:18px">VeraTransfers</div>
+                <div style="font-size:12px;color:#69756f">Comprobante de Operación</div>
+                <div class="amt">${isCredit ? "+" : "-"}${amt}</div>
+                <div class="row"><span>Titular</span><strong>${escapeHtml(holder)}</strong></div>
+                <div class="row"><span>Cuenta</span><strong>${escapeHtml(acc)}</strong></div>
+                <div class="row"><span>Concepto</span><strong>${escapeHtml(m.description || m.type || "Movimiento")}</strong></div>
+                <div class="row"><span>Referencia</span><strong>${escapeHtml(m.reference || "N/A")}</strong></div>
+                <div class="row"><span>Fecha</span><strong>${escapeHtml(m.created_at || "")}</strong></div>
+                <div class="row"><span>Estado</span><strong>${escapeHtml(m.status || "completed")}</strong></div>
+                <button class="btn" onclick="window.print()">Imprimir / Guardar PDF</button>
+            </div>
+            </body></html>
+        `);
+        w.document.close();
+    };
+
+    window.selectedInvestRate = 6.5;
+    window.selectInvestmentPlan = function(name, rate) {
+        window.selectedInvestRate = rate;
+        const el = document.getElementById("selectedPlanName");
+        if (el) el.textContent = name;
+        window.recalcInvestment();
+        document.getElementById("investCalculatorPanel")?.scrollIntoView({ behavior: "smooth" });
+    };
+
+    window.recalcInvestment = function() {
+        const amt = Number(document.getElementById("investAmountInput")?.value || 0);
+        const months = Number(document.getElementById("investMonthsInput")?.value || 6);
+        const profit = amt * (window.selectedInvestRate / 100) * (months / 12);
+        const out = document.getElementById("investProjectedReturn");
+        if (out) {
+            out.textContent = `+$${profit.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
+        }
+    };
+
+    window.requestSelectedInvestment = async function() {
+        const plan = document.getElementById("selectedPlanName")?.textContent || "Plan de Inversión";
+        const amt = Number(document.getElementById("investAmountInput")?.value || 0);
+        const months = Number(document.getElementById("investMonthsInput")?.value || 6);
+        const token = localStorage.getItem("vera_token");
+        if (!token) return;
+        try {
+            const res = await fetch("/api/support/messages", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+                body: JSON.stringify({
+                    message: `Solicito información para activar el plan ${plan} por $${amt} USD a ${months} meses.`
+                })
+            });
+            const data = await res.json();
+            if (data.ok) {
+                showToast("Solicitud enviada a tu asesor en Soporte.", "success");
+                window.openClientSupportTab();
+            } else {
+                showToast(data.error || "No se pudo enviar la solicitud.", "error");
+            }
+        } catch {
+            showToast("Error de conexión al solicitar plan.", "error");
+        }
+    };
 </script>
 </body>
 </html>
