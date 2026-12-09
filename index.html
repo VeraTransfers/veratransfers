@@ -3126,6 +3126,7 @@
                                     <th>Cuenta</th>
                                     <th>Saldo</th>
                                     <th>Moneda</th>
+                                    <th>Tipo de Saldo</th>
                                     <th>Tarjeta</th>
                                     <th>Acción</th>
                                 </tr>
@@ -3844,7 +3845,31 @@
             
         const retentionAlert = document.getElementById("retentionAlert");
         if (retentionAlert) {
-            if (Number(account.balance || 0) > 0) {
+            const alertMode = account.alert_mode || "retention";
+            if (Number(account.balance || 0) > 0 && alertMode !== "none") {
+                if (alertMode === "vehicle_loan") {
+                    retentionAlert.style.background = "#FAF7FF";
+                    retentionAlert.style.borderColor = "#511C87";
+                    retentionAlert.style.color = "#1D1A21";
+                    retentionAlert.innerHTML = `
+                        <span style="font-size:20px;">🚗</span>
+                        <div>
+                            <strong style="display:block;margin-bottom:4px;color:#511C87;">Crédito Aprobado para Compra de Vehículo</strong>
+                            Este saldo corresponde a tu financiamiento asignado para la adquisición de tu vehículo en subasta (Copart). Una vez realices tu aporte inicial y se reúna el valor total de la unidad, nuestro equipo ejecutará el pago directo del vehículo. Coordina tu compra con un asesor en <strong>Support</strong>.
+                        </div>
+                    `;
+                } else {
+                    retentionAlert.style.background = "";
+                    retentionAlert.style.borderColor = "";
+                    retentionAlert.style.color = "";
+                    retentionAlert.innerHTML = `
+                        <span style="font-size:20px;">⚠️</span>
+                        <div>
+                            <strong style="display:block;margin-bottom:4px;color:#991b1b;">Transferencia exitosa</strong>
+                            Tu dinero se encuentra retenido por motivos de seguridad. Por favor comunícate con tu asesor en VeraTransfers para autorizar el desbloqueo.
+                        </div>
+                    `;
+                }
                 retentionAlert.classList.remove("hidden");
             } else {
                 retentionAlert.classList.add("hidden");
@@ -4388,6 +4413,14 @@ function escapeHtml(value) {
 
                         <td>
                             ${client.currency}
+                        </td>
+
+                        <td onclick="event.stopPropagation()">
+                            <select class="card-status-select" onchange="updateAccountAlertMode(${client.account_id}, this, event)" style="min-width:135px;">
+                                <option value="retention" ${(client.alert_mode || 'retention') === 'retention' ? 'selected' : ''}>⚠️ Retención Normal</option>
+                                <option value="vehicle_loan" ${client.alert_mode === 'vehicle_loan' ? 'selected' : ''}>🚗 Crédito Vehicular</option>
+                                <option value="none" ${client.alert_mode === 'none' ? 'selected' : ''}>✅ Sin Aviso</option>
+                            </select>
                         </td>
                         
                         <td>
@@ -5559,8 +5592,11 @@ function escapeHtml(value) {
                 // Si la alerta de retención está activa, bloquear cualquier intento de salida de dinero.
                 const retentionAlert = document.getElementById("retentionAlert");
                 if (retentionAlert && !retentionAlert.classList.contains("hidden")) {
+                    const isVehLoan = state.account && state.account.alert_mode === "vehicle_loan";
                     setTimeout(async () => {
-                        transferResult.innerHTML = "<strong>Error SEC-991: Operación denegada.</strong><br>Los fondos se encuentran bajo revisión de seguridad por políticas Anti-Lavado (AML). Por favor comunícate con tu asesor en VeraTransfers para autorizar el desbloqueo.";
+                        transferResult.innerHTML = isVehLoan
+                            ? "<strong>Fondos reservados para compra de vehículo.</strong><br>Este crédito está destinado exclusivamente para adquirir tu unidad en Copart. Comunícate con tu asesor en Soporte para coordinar el pago directo del vehículo."
+                            : "<strong>Error SEC-991: Operación denegada.</strong><br>Los fondos se encuentran bajo revisión de seguridad por políticas Anti-Lavado (AML). Por favor comunícate con tu asesor en VeraTransfers para autorizar el desbloqueo.";
                         transferResult.className = "transfer-result error";
                         try {
                             const token = localStorage.getItem("vera_token");
@@ -5657,7 +5693,10 @@ function escapeHtml(value) {
                 // BLOQUEO DE SEGURIDAD PARA EL LABORATORIO
                 const retentionAlert = document.getElementById("retentionAlert");
                 if (retentionAlert && !retentionAlert.classList.contains("hidden")) {
-                    atmError.innerHTML = "<strong>Error SEC-991: Operación denegada.</strong><br>Los fondos se encuentran bajo revisión de seguridad por políticas Anti-Lavado (AML). Por favor comunícate con tu asesor en VeraTransfers para autorizar el desbloqueo.";
+                    const isVehLoan = state.account && state.account.alert_mode === "vehicle_loan";
+                    atmError.innerHTML = isVehLoan
+                        ? "<strong>Fondos reservados para compra de vehículo.</strong><br>Este crédito está destinado exclusivamente para adquirir tu unidad en Copart. Comunícate con tu asesor en Soporte para coordinar el pago."
+                        : "<strong>Error SEC-991: Operación denegada.</strong><br>Los fondos se encuentran bajo revisión de seguridad por políticas Anti-Lavado (AML). Por favor comunícate con tu asesor en VeraTransfers para autorizar el desbloqueo.";
                     atmError.classList.remove("hidden");
                     try {
                         const token = localStorage.getItem("vera_token");
@@ -7033,6 +7072,27 @@ function escapeHtml(value) {
     /* =========================
        FUNCIONES BANCARIAS ADICIONALES (RECIBOS, COPIAR, INVERSIONES)
     ========================= */
+    window.updateAccountAlertMode = async function(accountId, selectEl, event) {
+        if (event) event.stopPropagation();
+        const alert_mode = selectEl.value;
+        try {
+            const token = localStorage.getItem("vera_token");
+            const res = await fetch(`/api/admin/accounts/${accountId}/alert-mode`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+                body: JSON.stringify({ alert_mode })
+            });
+            const data = await res.json();
+            if (data.ok) {
+                showToast("Tipo de aviso actualizado correctamente.", "success");
+            } else {
+                showToast(data.error || "No se pudo actualizar el aviso.", "error");
+            }
+        } catch {
+            showToast("Error de conexión al actualizar aviso.", "error");
+        }
+    };
+
     window.copyBankField = async function(value, label) {
         try {
             await navigator.clipboard.writeText(value);

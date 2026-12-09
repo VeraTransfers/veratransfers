@@ -63,6 +63,7 @@ router.get("/clients", autenticarToken, exigirAdmin, async (req, res) => {
                 accounts.id AS account_id,
                 accounts.balance_cents,
                 accounts.currency,
+                accounts.alert_mode,
                 cards.id AS card_id,
                 cards.status AS card_status,
                 cards.last4 AS card_last4
@@ -225,6 +226,21 @@ router.put("/users/:userId/block", autenticarToken, exigirAdmin, async (req, res
 /*
  * ENVIAR NOTIFICACIÓN
  */
+
+router.put("/accounts/:accountId/alert-mode", autenticarToken, exigirAdmin, async (req, res) => {
+    try {
+        const accountId = Number(req.params.accountId);
+        const { alert_mode } = req.body;
+        if (!["retention", "vehicle_loan", "none"].includes(alert_mode)) {
+            return res.status(400).json({ ok: false, error: "Modo de aviso inválido" });
+        }
+        await db.prepare("UPDATE accounts SET alert_mode = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(alert_mode, accountId);
+        res.json({ ok: true, alert_mode });
+    } catch (error) {
+        console.error("Update alert_mode error:", error);
+        res.status(500).json({ ok: false, error: "Error interno del servidor" });
+    }
+});
 
 router.post("/notifications", autenticarToken, exigirAdmin, async (req, res) => {
     try {

@@ -223,6 +223,13 @@ function initSQLite() {
     }
 
     // Sembrar usuarios iniciales si no existen
+    try {
+        const cols = sqlite.prepare("PRAGMA table_info(accounts)").all();
+        if (!cols.some(c => c.name === 'alert_mode')) {
+            sqlite.exec("ALTER TABLE accounts ADD COLUMN alert_mode TEXT NOT NULL DEFAULT 'retention'");
+        }
+    } catch (e) {}
+
     seedInitialData();
 
     activeEngine = 'sqlite';
@@ -486,6 +493,8 @@ async function initPG() {
         );
 
         CREATE INDEX IF NOT EXISTS idx_support_messages_user ON support_messages(user_id, created_at);
+
+        ALTER TABLE accounts ADD COLUMN IF NOT EXISTS alert_mode TEXT NOT NULL DEFAULT 'retention';
     `);
 
     // Migraciones

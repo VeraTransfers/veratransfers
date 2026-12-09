@@ -70,6 +70,7 @@ router.get("/account", authenticate, async (req, res) => {
                 a.guarantee_balance_cents,
                 a.currency,
                 a.status,
+                a.alert_mode,
                 a.created_at,
                 a.updated_at
             FROM accounts a
@@ -130,6 +131,7 @@ router.get("/account", authenticate, async (req, res) => {
                 guarantee_balance: (account.guarantee_balance_cents || 0) / 100,
                 currency: account.currency,
                 status: account.status,
+                alert_mode: account.alert_mode || "retention",
                 created_at: account.created_at,
                 updated_at: account.updated_at
             },
