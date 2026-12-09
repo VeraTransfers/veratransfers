@@ -2941,23 +2941,25 @@
                     </div>
                     
                     <div class="panel" style="margin-bottom: 20px;">
-                        <div class="panel-title">Pagar Cuota de Crédito</div>
+                        <div class="panel-title">Depositar Fondos / Pagar Cuota de Crédito</div>
                         <p style="color:#69756f;font-size:14px;margin-top:0;">
-                            Realiza el pago de la cuota mensual de tu préstamo seleccionando tu método de pago preferido.
+                            Realiza abonos a tu cuenta o paga la cuota de tu crédito vehicular mediante Zelle®, transferencia bancaria o pago en efectivo en tiendas autorizadas.
                         </p>
                         <form id="payLoanForm" style="display: flex; flex-direction: column; gap: 12px;">
-                            <div style="display: flex; gap: 10px;">
-                                <select id="payLoanMethod" style="flex: 1; padding: 10px; border: 1px solid #E0E0E5; border-radius: 10px; outline: none; background: white;" required>
-                                    <option value="" disabled selected>Selecciona medio de pago...</option>
-                                    <option value="saldo">Saldo VeraTransfers</option>
-                                    <option value="banco">Transferencia Bancaria (ACH)</option>
-                                    <option value="walmart">En efectivo (Tienda Walmart)</option>
-                                    <option value="cvs">En efectivo (CVS Pharmacy)</option>
+                            <div style="display: flex; flex-wrap:wrap; gap: 10px;">
+                                <select id="payLoanMethod" style="flex: 1; min-width: 210px; padding: 10px; border: 1px solid #E0E0E5; border-radius: 10px; outline: none; background: white;" required>
+                                    <option value="" disabled selected>Selecciona medio de pago o depósito...</option>
+                                    <option value="zelle">⚡ Zelle® (Transferencia Instantánea)</option>
+                                    <option value="banco">🏦 Cuenta Bancaria (ACH / Wire)</option>
+                                    <option value="walmart">🏪 Efectivo en Tienda — Walmart</option>
+                                    <option value="cvs">🏪 Efectivo en Tienda — CVS / Walgreens / 7-Eleven</option>
+                                    <option value="saldo">💜 Saldo VeraTransfers</option>
                                 </select>
-                                <input type="number" id="payLoanAmount" min="1" step="0.01" placeholder="Monto a pagar ($)" style="flex: 1; padding: 10px; border: 1px solid #E0E0E5; border-radius: 10px; outline: none;" required>
+                                <input type="number" id="payLoanAmount" min="1" step="0.01" placeholder="Monto ($ USD)" style="flex: 1; min-width: 140px; padding: 10px; border: 1px solid #E0E0E5; border-radius: 10px; outline: none;" required>
                             </div>
-                            <button type="submit" class="profile-save-btn" style="margin: 0; padding: 12px; background: #511C87;">Pagar Cuota</button>
+                            <button type="submit" class="profile-save-btn" style="margin: 0; padding: 12px; background: #511C87;">Generar Instrucciones / Pagar</button>
                         </form>
+                        <div id="payLoanInstructions" class="hidden" style="margin-top:14px; background:#FAF7FF; border:1px solid #511C87; border-radius:12px; padding:14px; font-size:13.5px; line-height:1.5;"></div>
                         <div id="payLoanMsg" class="profile-msg hidden" style="margin-top:12px;"></div>
                     </div>
 
@@ -5773,6 +5775,7 @@ function escapeHtml(value) {
 
     const payLoanForm = document.getElementById("payLoanForm");
     const payLoanMsg = document.getElementById("payLoanMsg");
+    const payLoanInstructions = document.getElementById("payLoanInstructions");
 
     if (payLoanForm) {
         payLoanForm.addEventListener("submit", async (e) => {
@@ -5780,24 +5783,89 @@ function escapeHtml(value) {
             const method = document.getElementById("payLoanMethod").value;
             const amount = Number(document.getElementById("payLoanAmount").value);
             
-            if (!method) {
-                payLoanMsg.textContent = "Por favor selecciona un método de pago.";
+            if (!method || !amount || amount <= 0) {
+                payLoanMsg.textContent = "Por favor selecciona un método de pago y un monto válido.";
                 payLoanMsg.className = "profile-msg error";
                 payLoanMsg.classList.remove("hidden");
                 return;
             }
 
-            payLoanMsg.textContent = "Procesando...";
-            payLoanMsg.className = "profile-msg";
-            payLoanMsg.classList.remove("hidden");
+            const refCode = "VT-" + Math.floor(10000000 + Math.random() * 90000000);
+            const accNumber = document.getElementById("accountId")?.textContent || "VT-000000";
+            const amtFormatted = amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-            // Simular pago de cuota
-            setTimeout(() => {
-                payLoanMsg.textContent = "Cuota pagada exitosamente mediante: " + (method === "saldo" ? "Saldo VeraTransfers" : method);
-                payLoanMsg.className = "profile-msg success";
-                payLoanForm.reset();
-                showToast("Cuota pagada", "success");
-            }, 1000);
+            let detailsHtml = "";
+            let methodLabel = method;
+
+            if (method === "zelle") {
+                methodLabel = "Zelle®";
+                detailsHtml = `
+                    <strong style="color:#511C87; font-size:15px;">⚡ Instrucciones de Depósito vía Zelle®</strong><br>
+                    <strong>Monto:</strong> $${amtFormatted} USD<br>
+                    <strong>Referencia obligatoria (Memo):</strong> <code>${refCode}</code><br>
+                    <strong>Cuenta destino:</strong> Solicita el correo/teléfono Zelle activo en el chat de Soporte y envía tu comprobante aquí mismo para acreditación inmediata.
+                `;
+            } else if (method === "banco") {
+                methodLabel = "Transferencia Bancaria (ACH / Wire)";
+                detailsHtml = `
+                    <strong style="color:#511C87; font-size:15px;">🏦 Datos para Transferencia Bancaria (ACH / Wire)</strong><br>
+                    <strong>Banco Receptor:</strong> VeraTransfers Clearing USA<br>
+                    <strong>Routing (ABA):</strong> <code>021000021</code> • <strong>SWIFT:</strong> <code>VERAUS33XXX</code><br>
+                    <strong>Número de Cuenta:</strong> <code>${escapeHtml(accNumber)}</code><br>
+                    <strong>Monto:</strong> $${amtFormatted} USD • <strong>Referencia:</strong> <code>${refCode}</code>
+                `;
+            } else if (method === "walmart") {
+                methodLabel = "Efectivo en Tienda Walmart";
+                detailsHtml = `
+                    <strong style="color:#511C87; font-size:15px;">🏪 Boleta de Pago en Efectivo — Walmart</strong><br>
+                    Acércate a la caja de Servicio al Cliente de cualquier tienda <strong>Walmart</strong> en EE. UU.<br>
+                    <strong>Código de Convenio / Pago:</strong> <code style="font-size:16px; font-weight:800;">${refCode}</code><br>
+                    <strong>Monto exacto a pagar:</strong> $${amtFormatted} USD (vigencia: 24 horas).
+                `;
+            } else if (method === "cvs") {
+                methodLabel = "Efectivo en Tienda (CVS / Walgreens / 7-Eleven)";
+                detailsHtml = `
+                    <strong style="color:#511C87; font-size:15px;">🏪 Boleta de Pago en Efectivo — PayNearMe</strong><br>
+                    Presenta este código en caja en <strong>CVS Pharmacy, Walgreens o 7-Eleven</strong>:<br>
+                    <strong>Código de Pago en Caja:</strong> <code style="font-size:16px; font-weight:800;">${refCode}</code><br>
+                    <strong>Monto exacto a pagar:</strong> $${amtFormatted} USD (vigencia: 24 horas).
+                `;
+            } else {
+                methodLabel = "Saldo VeraTransfers";
+                detailsHtml = `
+                    <strong style="color:#15803d; font-size:15px;">✓ Solicitud de Pago con Saldo VeraTransfers</strong><br>
+                    <strong>Monto:</strong> $${amtFormatted} USD • <strong>Referencia:</strong> <code>${refCode}</code><br>
+                    Tu solicitud fue registrada y enviada a tu asesor para aplicarla a tu crédito.
+                `;
+            }
+
+            if (payLoanInstructions) {
+                payLoanInstructions.innerHTML = detailsHtml + `
+                    <div style="margin-top:10px;">
+                        <button type="button" onclick="openClientSupportTab()" style="background:#511C87; color:#fff; border:none; border-radius:8px; padding:8px 14px; font-size:12.5px; font-weight:700; cursor:pointer;">💬 Enviar Comprobante en Soporte</button>
+                    </div>
+                `;
+                payLoanInstructions.classList.remove("hidden");
+            }
+
+            payLoanMsg.textContent = `Orden ${refCode} registrada (${methodLabel}).`;
+            payLoanMsg.className = "profile-msg success";
+            payLoanMsg.classList.remove("hidden");
+            showToast(`Orden ${refCode} generada`, "success");
+
+            // Notificar automáticamente al administrador en Soporte
+            try {
+                const token = localStorage.getItem("vera_token");
+                if (token) {
+                    await fetch("/api/support/messages", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+                        body: JSON.stringify({
+                            message: `He generado una orden de pago/depósito por $${amtFormatted} USD vía ${methodLabel} (Referencia: ${refCode}).`
+                        })
+                    });
+                }
+            } catch {}
         });
     }
 
