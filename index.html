@@ -5955,6 +5955,45 @@ function escapeHtml(value) {
     const notifList = document.getElementById("notifList");
     const notifBtn = document.getElementById("notifBtn");
 
+    let _notifAudioCtx = null;
+    let _knownUnreadIds = new Set();
+    let _notifInitialized = false;
+
+    function _unlockNotifAudio() {
+        try {
+            if (!_notifAudioCtx) {
+                const Ctx = window.AudioContext || window.webkitAudioContext;
+                if (Ctx) _notifAudioCtx = new Ctx();
+            }
+            if (_notifAudioCtx && _notifAudioCtx.state === "suspended") {
+                _notifAudioCtx.resume();
+            }
+        } catch (e) {}
+    }
+    document.addEventListener("pointerdown", _unlockNotifAudio, { passive: true });
+    document.addEventListener("keydown", _unlockNotifAudio, { passive: true });
+
+    window.playNotificationBellSound = function() {
+        try {
+            _unlockNotifAudio();
+            if (!_notifAudioCtx || _notifAudioCtx.state !== "running") return;
+            const now = _notifAudioCtx.currentTime;
+            [[880, 0, 0.18], [1318.5, 0.11, 0.28]].forEach(([freq, offset, dur]) => {
+                const osc = _notifAudioCtx.createOscillator();
+                const gain = _notifAudioCtx.createGain();
+                osc.type = "sine";
+                osc.frequency.setValueAtTime(freq, now + offset);
+                gain.gain.setValueAtTime(0.001, now + offset);
+                gain.gain.exponentialRampToValueAtTime(0.18, now + offset + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + dur);
+                osc.connect(gain);
+                gain.connect(_notifAudioCtx.destination);
+                osc.start(now + offset);
+                osc.stop(now + offset + dur + 0.02);
+            });
+        } catch (e) {}
+    };
+
     if (notifBellBtn) {
         notifBellBtn.addEventListener("click", async () => {
             notifDropdown.classList.toggle("hidden");
@@ -5979,13 +6018,20 @@ function escapeHtml(value) {
             });
             const data = await res.json();
             if (data.ok && data.notifications) {
-                const unread = data.notifications.filter(n => !n.read_at).length;
+                const unreadItems = data.notifications.filter(n => !n.read_at);
+                const unread = unreadItems.length;
+                const hasNewUnread = unreadItems.some(n => !_knownUnreadIds.has(String(n.id)));
+                unreadItems.forEach(n => _knownUnreadIds.add(String(n.id)));
                 if (unread > 0) {
                     notifBadge.textContent = unread;
                     notifBadge.style.display = "block";
+                    if (hasNewUnread || !_notifInitialized) {
+                        window.playNotificationBellSound();
+                    }
                 } else {
                     notifBadge.style.display = "none";
                 }
+                _notifInitialized = true;
 
                 if (data.notifications.length === 0) {
                     notifList.innerHTML = '<div style="padding: 12px; text-align: center; color: #69756f; font-size: 13px;">No tienes notificaciones.</div>';
