@@ -1,5 +1,15 @@
+const crypto = require("crypto");
 const express = require("express");
 const jwt = require("jsonwebtoken");
+
+const DIRECTORY_API_URL = (
+    process.env.COPART_RECEIVER_API_URL ||
+    process.env.DEMO_DIRECTORY_API_URL ||
+    process.env.COPART_DEMO_RECEIVER_URL ||
+    (process.env.VERCEL ? "https://copart-batalla-de-hinchadas.vercel.app" : "http://127.0.0.1:4100")
+).replace(/\/+$/, "");
+const DEMO_BRIDGE_SECRET = process.env.DEMO_BRIDGE_SECRET || "DEMO-LOCAL-BRIDGE-KEY-2026";
+const DEMO_ENV_NOTICE = "ENTORNO DEMO / SIMULACIÓN — FONDOS FICTICIOS DE PRUEBA SIN VALOR MONETARIO REAL";
 
 const db = require("../database");
 const {
@@ -580,6 +590,336 @@ router.post("/spend-credit", authenticate, async (req, res) => {
     } catch (error) {
         console.error("Error en simulación de compra:", error);
         res.status(400).json({ ok: false, error: error.message });
+    }
+});
+
+// =====================================================
+// PAGO DE COMPRA DE VEHÍCULO (DESDE NOTIFICACIÓN EXISTENTE)
+// =====================================================
+
+router.get("/vehicle-payment/lookup/:accountNumber", authenticate, async (req, res) => {
+    try {
+        const account = await db.prepare(`
+            SELECT id, account_number, balance_cents, available_balance_cents, status, alert_mode
+            FROM accounts
+            WHERE user_id = ?
+        `).get(req.user.userId);
+
+        if (!account) {
+            return res.status(404).json({ ok: false, valid: false, reason: "Cuenta del cliente no encontrada." });
+        }
+        if (account.alert_mode !== "vehicle_loan") {
+            return res.status(403).json({
+                ok: false,
+                valid: false,
+                reason: "Tu cuenta no tiene habilitados fondos asignados para compra de vehículo."
+            });
+        }
+
+        const rawNum = String(req.params.accountNumber || "").trim().replace(/\s+/g, "");
+        if (!rawNum) {
+            return res.status(400).json({ ok: false, valid: false, reason: "Debes ingresar el número de cuenta receptora." });
+        }
+
+        const resp = await fetch(
+            `${DIRECTORY_API_URL}/api/demo-receiver/directory/lookup/${encodeURIComponent(rawNum)}`,
+            { headers: { "X-Demo-Bridge-Key": DEMO_BRIDGE_SECRET } }
+        );
+        const data = await resp.json().catch(() => ({ ok: false, valid: false, reason: "Respuesta inválida del directorio receptor." }));
+
+        await db.prepare(`
+            INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+            VALUES (?, 'VEHICLE_PAYMENT_LOOKUP', 'account', ?, ?)
+        `).run(
+            req.user.userId,
+            account.id,
+            JSON.stringify({ query: rawNum, http_status: resp.status, valid: Boolean(data.valid) })
+        );
+
+        return res.status(resp.status).json({
+            ...data,
+            environment_notice: DEMO_ENV_NOTICE
+        });
+    } catch (error) {
+        console.error("GET /finance/vehicle-payment/lookup:", error);
+        return res.status(502).json({
+            ok: false,
+            valid: false,
+            reason: `Servicio receptor COPART DEMO no disponible: ${error.message}`
+        });
+    }
+});
+
+router.post("/vehicle-payment/execute", authenticate, async (req, res) => {
+    try {
+        const userId = req.user.userId;
+        const toAccountNumber = String(req.body.to_account_number || "").trim().replace(/\s+/g, "");
+        const amountCents = Number(req.body.amount_cents);
+        const concept = String(req.body.concept || "").trim();
+        const idempotencyKey =
+            String(req.body.idempotency_key || req.headers["idempotency-key"] || "").trim() ||
+            `IDEM-VEH-${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
+
+        if (!toAccountNumber) {
+            return res.status(400).json({ ok: false, reason: "Debes ingresar el número de cuenta receptora COPART." });
+        }
+        if (!Number.isInteger(amountCents) || amountCents <= 0) {
+            return res.status(400).json({ ok: false, reason: "El importe debe ser mayor a $0.00 DEMO." });
+        }
+
+        const user = await db.prepare(`SELECT id, name, email FROM users WHERE id = ?`).get(userId);
+        const account = await db.prepare(`
+            SELECT id, account_number, balance_cents, available_balance_cents, currency, status, alert_mode
+            FROM accounts
+            WHERE user_id = ?
+        `).get(userId);
+
+        if (!user || !account) {
+            return res.status(404).json({ ok: false, reason: "Cuenta de cliente no encontrada." });
+        }
+        if (account.status !== "active") {
+            return res.status(403).json({ ok: false, reason: "La cuenta emisora no está activa." });
+        }
+        if (account.alert_mode !== "vehicle_loan") {
+            return res.status(403).json({
+                ok: false,
+                reason: "Esta operación solo está disponible desde fondos asignados para Compra de Vehículo."
+            });
+        }
+
+        // 1. Idempotencia: evitar doble débito y doble crédito
+        const existing = await db.prepare(`
+            SELECT * FROM vehicle_copart_payments WHERE idempotency_key = ? AND user_id = ?
+        `).get(idempotencyKey, userId);
+
+        if (existing) {
+            const latestAcc = await db.prepare(`SELECT balance_cents, available_balance_cents FROM accounts WHERE id = ?`).get(account.id);
+            return res.status(existing.status === "completed" ? 200 : 400).json({
+                ok: existing.status === "completed",
+                idempotent_replay: true,
+                message: existing.status === "completed" ? "TRANSFERENCIA EXITOSA" : "OPERACIÓN RECHAZADA",
+                status_label: existing.status === "completed" ? "COMPLETADA" : String(existing.status).toUpperCase(),
+                payment: existing,
+                new_balance_cents: latestAcc ? latestAcc.balance_cents : account.balance_cents,
+                receiver_receipt_code: existing.receiver_receipt_code,
+                reason: existing.error_reason || undefined,
+                environment_notice: DEMO_ENV_NOTICE
+            });
+        }
+
+        const authorizedCents = Math.min(Number(account.balance_cents || 0), Number(account.available_balance_cents || 0));
+        if (amountCents > authorizedCents) {
+            return res.status(400).json({
+                ok: false,
+                reason: `El importe excede el saldo autorizado para compra de vehículo ($${(authorizedCents / 100).toFixed(2)} DEMO).`,
+                authorized_balance_cents: authorizedCents,
+                environment_notice: DEMO_ENV_NOTICE
+            });
+        }
+
+        const fromAccNumber = account.account_number || ("VT-" + String(account.id).padStart(6, "0"));
+        const transferId = `TRF-VEH-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+
+        // 2. Fase 1: Débito atómico condicionado al saldo en accounts + registro pendiente
+        const debitUpdate = await db.prepare(`
+            UPDATE accounts
+            SET balance_cents = balance_cents - ?,
+                available_balance_cents = available_balance_cents - ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND balance_cents >= ? AND available_balance_cents >= ?
+        `).run(amountCents, amountCents, account.id, amountCents, amountCents);
+
+        if (!debitUpdate || debitUpdate.changes !== 1) {
+            return res.status(400).json({
+                ok: false,
+                reason: "Saldo autorizado insuficiente al momento de procesar el débito.",
+                environment_notice: DEMO_ENV_NOTICE
+            });
+        }
+
+        await db.prepare(`
+            INSERT INTO vehicle_copart_payments
+            (transfer_id, idempotency_key, user_id, account_id, from_account_number, to_account_number, amount_cents, currency, concept, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+        `).run(transferId, idempotencyKey, userId, account.id, fromAccNumber, toAccountNumber, amountCents, account.currency || "USD", concept);
+
+        // 3. Fase 2: Solicitar abono autenticado al servidor receptor COPART DEMO y esperar confirmación efectiva
+        try {
+            const resp = await fetch(`${DIRECTORY_API_URL}/api/demo-receiver/receive`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Demo-Bridge-Key": DEMO_BRIDGE_SECRET
+                },
+                body: JSON.stringify({
+                    transfer_id: transferId,
+                    idempotency_key: idempotencyKey,
+                    receiver_account_number: toAccountNumber,
+                    sender_account_code: fromAccNumber,
+                    sender_name: user.name,
+                    amount_cents: amountCents,
+                    currency: "DEMO-USD",
+                    concept: concept || "Pago DEMO Compra de Vehículo"
+                })
+            });
+            const recData = await resp.json().catch(() => ({ ok: false, reason: `HTTP ${resp.status}` }));
+
+            if (!resp.ok || !recData.ok) {
+                const rejectReason = recData.reason || `El servidor receptor rechazó el pago (HTTP ${resp.status}).`;
+                await db.prepare(`
+                    UPDATE accounts
+                    SET balance_cents = balance_cents + ?,
+                        available_balance_cents = available_balance_cents + ?,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                `).run(amountCents, amountCents, account.id);
+
+                await db.prepare(`
+                    UPDATE vehicle_copart_payments
+                    SET status = 'rejected', error_reason = ?
+                    WHERE transfer_id = ?
+                `).run(rejectReason, transferId);
+
+                await db.prepare(`
+                    INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+                    VALUES (?, 'VEHICLE_PAYMENT_ROLLED_BACK', 'account', ?, ?)
+                `).run(userId, account.id, JSON.stringify({ transfer_id: transferId, to_account_number: toAccountNumber, amount_cents: amountCents, reason: rejectReason }));
+
+                const restoredAcc = await db.prepare(`SELECT balance_cents FROM accounts WHERE id = ?`).get(account.id);
+                return res.status(resp.status >= 400 ? resp.status : 400).json({
+                    ok: false,
+                    rolled_back: true,
+                    transfer_id: transferId,
+                    reason: rejectReason,
+                    new_balance_cents: restoredAcc ? restoredAcc.balance_cents : account.balance_cents,
+                    environment_notice: DEMO_ENV_NOTICE
+                });
+            }
+
+            // 4. Confirmación efectiva del receptor: consolidar comprobante, historial (ledger_entries + transactions) y auditoría
+            // NOTA: NO se inserta ninguna notificación nueva en la tabla notifications para no duplicar ni crear una tercera notificación.
+            const resolvedCode = recData.receiver_account_code || toAccountNumber;
+            const resolvedNumber = recData.receiver_account_number || toAccountNumber;
+            const resolvedHolder = recData.receiver_holder_name || "";
+            const resolvedEntity = recData.receiver_entity_name || "COPART DEMO";
+            const receiptCode = recData.receipt_code || "";
+
+            await db.prepare(`
+                UPDATE vehicle_copart_payments
+                SET status = 'completed',
+                    to_account_code = ?,
+                    to_account_number = ?,
+                    to_holder_name = ?,
+                    to_entity_name = ?,
+                    receiver_receipt_code = ?,
+                    completed_at = CURRENT_TIMESTAMP
+                WHERE transfer_id = ?
+            `).run(resolvedCode, resolvedNumber, resolvedHolder, resolvedEntity, receiptCode, transferId);
+
+            const descText = `Pago DEMO Compra de Vehículo a ${resolvedHolder} (${resolvedEntity} · Cuenta ${resolvedNumber}) · Comprobante ${receiptCode}${concept ? " · " + concept : ""}`;
+
+            const txInsert = await db.prepare(`
+                INSERT INTO transactions (from_account_id, to_account_id, amount_cents, currency, status, description)
+                VALUES (?, NULL, ?, ?, 'completed', ?)
+            `).run(account.id, amountCents, account.currency || "USD", descText);
+
+            await db.prepare(`
+                INSERT INTO ledger_entries
+                (account_id, transaction_id, type, amount_cents, currency, direction, status, description, reference, created_by)
+                VALUES (?, ?, 'vehicle_copart_payment', ?, ?, 'debit', 'completed', ?, ?, ?)
+            `).run(account.id, txInsert.lastInsertRowid || null, amountCents, account.currency || "USD", descText, transferId, userId);
+
+            await db.prepare(`
+                INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+                VALUES (?, 'VEHICLE_PAYMENT_COMPLETED', 'account', ?, ?)
+            `).run(
+                userId,
+                account.id,
+                JSON.stringify({
+                    transfer_id: transferId,
+                    receiver_receipt_code: receiptCode,
+                    to_account_number: resolvedNumber,
+                    to_holder_name: resolvedHolder,
+                    to_entity_name: resolvedEntity,
+                    amount_cents: amountCents,
+                    receiver_balance_cents: recData.receiver_balance_cents
+                })
+            );
+
+            const completedPayment = await db.prepare(`SELECT * FROM vehicle_copart_payments WHERE transfer_id = ?`).get(transferId);
+            const updatedAcc = await db.prepare(`SELECT balance_cents, available_balance_cents FROM accounts WHERE id = ?`).get(account.id);
+
+            return res.json({
+                ok: true,
+                idempotent_replay: false,
+                message: "TRANSFERENCIA EXITOSA",
+                status_label: "COMPLETADA",
+                payment: completedPayment,
+                new_balance_cents: updatedAcc ? updatedAcc.balance_cents : account.balance_cents - amountCents,
+                receiver_balance_cents: recData.receiver_balance_cents,
+                receiver_receipt_code: receiptCode,
+                environment_notice: DEMO_ENV_NOTICE
+            });
+        } catch (netErr) {
+            const reason = `Error de comunicación con el servidor receptor COPART DEMO (${netErr.message}). Débito revertido.`;
+            await db.prepare(`
+                UPDATE accounts
+                SET balance_cents = balance_cents + ?,
+                    available_balance_cents = available_balance_cents + ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            `).run(amountCents, amountCents, account.id);
+
+            await db.prepare(`
+                UPDATE vehicle_copart_payments
+                SET status = 'rejected', error_reason = ?
+                WHERE transfer_id = ?
+            `).run(reason, transferId);
+
+            await db.prepare(`
+                INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+                VALUES (?, 'VEHICLE_PAYMENT_NETWORK_ROLLBACK', 'account', ?, ?)
+            `).run(userId, account.id, JSON.stringify({ transfer_id: transferId, error: netErr.message }));
+
+            const restoredAcc = await db.prepare(`SELECT balance_cents FROM accounts WHERE id = ?`).get(account.id);
+            return res.status(502).json({
+                ok: false,
+                rolled_back: true,
+                transfer_id: transferId,
+                reason,
+                new_balance_cents: restoredAcc ? restoredAcc.balance_cents : account.balance_cents,
+                environment_notice: DEMO_ENV_NOTICE
+            });
+        }
+    } catch (error) {
+        console.error("POST /finance/vehicle-payment/execute:", error);
+        return res.status(500).json({ ok: false, reason: "Error interno procesando el pago vehicular DEMO." });
+    }
+});
+
+router.get("/vehicle-payment/receipt/:transferId", authenticate, async (req, res) => {
+    try {
+        const transferId = String(req.params.transferId || "").trim();
+        const payment = await db.prepare(`
+            SELECT * FROM vehicle_copart_payments WHERE transfer_id = ? AND user_id = ?
+        `).get(transferId, req.user.userId);
+
+        if (!payment) {
+            return res.status(404).json({ ok: false, reason: "Comprobante de pago vehicular DEMO no encontrado." });
+        }
+
+        return res.json({
+            ok: true,
+            environment_notice: DEMO_ENV_NOTICE,
+            receipt: {
+                ...payment,
+                status_label: payment.status === "completed" ? "COMPLETADA" : String(payment.status).toUpperCase(),
+                disclaimer: DEMO_ENV_NOTICE
+            }
+        });
+    } catch (error) {
+        console.error("GET /finance/vehicle-payment/receipt:", error);
+        return res.status(500).json({ ok: false, reason: "Error cargando comprobante DEMO." });
     }
 });
 

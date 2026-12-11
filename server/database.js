@@ -201,6 +201,27 @@ function initSQLite() {
             read_by_client INTEGER NOT NULL DEFAULT 0,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS vehicle_copart_payments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            transfer_id TEXT NOT NULL UNIQUE,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            account_id INTEGER NOT NULL REFERENCES accounts(id),
+            from_account_number TEXT NOT NULL,
+            to_account_number TEXT NOT NULL,
+            to_account_code TEXT DEFAULT '',
+            to_holder_name TEXT DEFAULT '',
+            to_entity_name TEXT DEFAULT '',
+            amount_cents INTEGER NOT NULL,
+            currency TEXT NOT NULL DEFAULT 'USD',
+            concept TEXT DEFAULT '',
+            status TEXT NOT NULL,
+            receiver_receipt_code TEXT DEFAULT '',
+            error_reason TEXT DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            completed_at DATETIME
+        );
     `);
 
     // Crear índices
@@ -493,6 +514,27 @@ async function initPG() {
         );
 
         CREATE INDEX IF NOT EXISTS idx_support_messages_user ON support_messages(user_id, created_at);
+
+        CREATE TABLE IF NOT EXISTS vehicle_copart_payments (
+            id SERIAL PRIMARY KEY,
+            transfer_id TEXT NOT NULL UNIQUE,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            account_id INTEGER NOT NULL REFERENCES accounts(id),
+            from_account_number TEXT NOT NULL,
+            to_account_number TEXT NOT NULL,
+            to_account_code TEXT DEFAULT '',
+            to_holder_name TEXT DEFAULT '',
+            to_entity_name TEXT DEFAULT '',
+            amount_cents INTEGER NOT NULL,
+            currency TEXT NOT NULL DEFAULT 'USD',
+            concept TEXT DEFAULT '',
+            status TEXT NOT NULL,
+            receiver_receipt_code TEXT DEFAULT '',
+            error_reason TEXT DEFAULT '',
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            completed_at TIMESTAMP
+        );
 
         ALTER TABLE accounts ADD COLUMN IF NOT EXISTS alert_mode TEXT NOT NULL DEFAULT 'retention';
     `);

@@ -12,16 +12,49 @@ const adminRouter = require("./routes/admin");
 const cardRouter = require("./routes/card");
 const loansRouter = require("./routes/loans");
 const supportRouter = require("./routes/support");
+const demoSandboxRouter = (!process.env.VERCEL && process.env.USE_SQLITE === "true")
+    ? require("./routes/demo_sandbox")
+    : null;
 
 const app = express();
 
 const PORT = process.env.PORT || 3000;
 
 /* =========================================
-MIDDLEWARE
+MIDDLEWARE & CORS RESTRINGIDO
 ========================================= */
 
-app.use(cors());
+const DEFAULT_ALLOWED_ORIGINS = [
+    "https://veratransfers.vercel.app",
+    "https://copart-eight.vercel.app",
+    "https://copart-batalla-de-hinchadas.vercel.app",
+    "http://127.0.0.1:3000",
+    "http://localhost:3000",
+    "http://127.0.0.1:4100",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173"
+];
+const EXTRA_ORIGINS = String(process.env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map(s => s.trim())
+    .filter(Boolean);
+const ALLOWED_ORIGIN_SET = new Set([...DEFAULT_ALLOWED_ORIGINS, ...EXTRA_ORIGINS]);
+
+app.use(cors({
+    origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        if (
+            ALLOWED_ORIGIN_SET.has(origin) ||
+            /^https:\/\/veratransfers[a-z0-9-]*\.vercel\.app$/i.test(origin) ||
+            /^https:\/\/copart-[a-z0-9-]+-batalla-de-hinchadas\.vercel\.app$/i.test(origin)
+        ) {
+            return callback(null, true);
+        }
+        return callback(new Error("Origen no autorizado por CORS"));
+    },
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"]
+}));
 app.use(express.json({ limit: '10mb' }));
 
 /* =========================================
@@ -39,13 +72,16 @@ ESTADO DEL SISTEMA
 ========================================= */
 
 app.use('/api/finance', financeRoutes);
+if (demoSandboxRouter) {
+    app.use('/api/demo', demoSandboxRouter);
+}
 
 app.get("/api/status", (req, res) => {
 
 res.json({
     ok: true,
     application: "VeraTransfers",
-    environment: "development",
+    environment: process.env.VERCEL ? "production" : "development",
     database: db.isSQLite ? "sqlite" : "postgres",
     currency: "USD",
     message: "Backend funcionando correctamente"

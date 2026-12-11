@@ -3853,11 +3853,118 @@
                     retentionAlert.style.background = "#FAF7FF";
                     retentionAlert.style.borderColor = "#511C87";
                     retentionAlert.style.color = "#1D1A21";
+                    const authBalFormatted = new Intl.NumberFormat("en-US", {
+                        style: "currency",
+                        currency: account.currency || "USD"
+                    }).format(Number(account.balance || 0));
+                    const keepOpen = Boolean(window._vehPayKeepOpen);
                     retentionAlert.innerHTML = `
                         <span style="font-size:20px;">🚗</span>
-                        <div>
-                            <strong style="display:block;margin-bottom:4px;color:#511C87;">Crédito Aprobado para Compra de Vehículo</strong>
-                            Este saldo corresponde a tu financiamiento asignado para la adquisición de tu vehículo en subasta (Copart). Una vez realices tu aporte inicial y se reúna el valor total de la unidad, nuestro equipo ejecutará el pago directo del vehículo. Coordina tu compra con un asesor en <strong>Support</strong>.
+                        <div style="flex:1;min-width:0;">
+                            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:4px;">
+                                <strong style="color:#511C87;">Crédito Aprobado para Compra de Vehículo</strong>
+                                <button type="button" id="openVehiclePaymentFlowBtn" onclick="window.toggleVehiclePaymentFlow()" style="background:#511C87;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:700;cursor:pointer;">
+                                    ${keepOpen ? "Ocultar formulario de pago" : "REALIZAR PAGO"}
+                                </button>
+                            </div>
+                            <div style="font-weight:500;">
+                                Este saldo corresponde a tu financiamiento asignado para la adquisición de tu vehículo en subasta (Copart). Puedes utilizar tu saldo autorizado (${escapeHtml(authBalFormatted)} DEMO) para realizar el pago directo a una cuenta receptora válida de nuestra plataforma COPART.
+                            </div>
+
+                            <div id="vehiclePaymentInlinePanel" class="${keepOpen ? "" : "hidden"}" style="margin-top:14px;background:#ffffff;border:1px solid #d9cdf0;border-radius:10px;padding:16px;font-weight:400;color:#1D1A21;">
+                                <div style="background:#fff3cd;border:1px solid #f0c36d;color:#6b4c00;border-radius:6px;padding:7px 10px;font-size:12px;font-weight:700;margin-bottom:12px;text-align:center;">
+                                    ENTORNO DEMO / SIMULACIÓN — FONDOS FICTICIOS DE PRUEBA SIN VALOR MONETARIO REAL
+                                </div>
+
+                                <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;font-size:13px;background:#FAF7FF;padding:9px 12px;border-radius:8px;border:1px solid #ece4fa;">
+                                    <span>Cuenta origen: <strong style="font-family:monospace;">${escapeHtml(account.account_number || ('VT-' + String(account.id).padStart(6, '0')))}</strong></span>
+                                    <span>Saldo autorizado DEMO: <strong id="vehPayAuthorizedBal" style="color:#511C87;">${escapeHtml(authBalFormatted)} DEMO</strong></span>
+                                </div>
+
+                                <div id="vehPayFormSection">
+                                    <div style="margin-bottom:10px;">
+                                        <label for="vehPayAccountInput" style="display:block;font-size:12px;font-weight:700;color:#4a3f5c;margin-bottom:5px;text-transform:uppercase;">
+                                            Número de cuenta receptora COPART (ingreso manual)
+                                        </label>
+                                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                            <input id="vehPayAccountInput" type="text" placeholder="Escribe el número de cuenta receptora (ej: 9000...)" autocomplete="off" oninput="window.onVehPayAccountEdit()" style="flex:1;min-width:220px;padding:9px 12px;border:1px solid #d4cfe0;border-radius:8px;font-family:monospace;font-size:14px;" />
+                                            <button type="button" id="vehPayValidateBtn" onclick="window.validateVehiclePayRecipient()" style="background:#511C87;color:#fff;border:none;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;">
+                                                VALIDAR CUENTA
+                                            </button>
+                                        </div>
+                                        <div id="vehPayLookupError" class="hidden" style="margin-top:8px;padding:9px 12px;border-radius:8px;background:#fdecea;border:1px solid #f5c2c0;color:#991b1b;font-size:13px;font-weight:600;"></div>
+                                    </div>
+
+                                    <div id="vehPayVerifiedCard" class="hidden" style="margin-bottom:12px;padding:12px;border-radius:8px;background:#ecfdf5;border:1px solid #6ee7b7;font-size:13px;">
+                                        <div style="font-weight:800;color:#065f46;margin-bottom:6px;">CUENTA DESTINATARIA VALIDADA</div>
+                                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px 12px;">
+                                            <div><span style="color:#4b5563;font-size:11px;display:block;">TITULAR</span><strong id="vehPayVerifiedHolder">—</strong></div>
+                                            <div><span style="color:#4b5563;font-size:11px;display:block;">ENTIDAD RECEPTORA</span><strong id="vehPayVerifiedEntity">—</strong></div>
+                                            <div><span style="color:#4b5563;font-size:11px;display:block;">NÚMERO DE CUENTA</span><strong id="vehPayVerifiedNumber" style="font-family:monospace;">—</strong></div>
+                                            <div><span style="color:#4b5563;font-size:11px;display:block;">MONEDA / ESTADO</span><strong id="vehPayVerifiedStatus">—</strong></div>
+                                        </div>
+                                    </div>
+
+                                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px;">
+                                        <div>
+                                            <label for="vehPayAmountInput" style="display:block;font-size:12px;font-weight:700;color:#4a3f5c;margin-bottom:5px;text-transform:uppercase;">
+                                                Importe a pagar (DEMO-USD)
+                                            </label>
+                                            <input id="vehPayAmountInput" type="number" step="0.01" min="0.01" placeholder="0.00" disabled oninput="window.updateVehPayBalanceCalc()" style="width:100%;padding:9px 12px;border:1px solid #d4cfe0;border-radius:8px;font-size:14px;" />
+                                        </div>
+                                        <div>
+                                            <label for="vehPayConceptInput" style="display:block;font-size:12px;font-weight:700;color:#4a3f5c;margin-bottom:5px;text-transform:uppercase;">
+                                                Concepto (opcional)
+                                            </label>
+                                            <input id="vehPayConceptInput" type="text" placeholder="Ej: Pago de lote vehículo" disabled style="width:100%;padding:9px 12px;border:1px solid #d4cfe0;border-radius:8px;font-size:14px;" />
+                                        </div>
+                                    </div>
+
+                                    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12.5px;color:#4b5563;margin-bottom:10px;">
+                                        <span>Máximo autorizado: <strong id="vehPayCalcMax">${escapeHtml(authBalFormatted)} DEMO</strong></span>
+                                        <span>Saldo restante estimado: <strong id="vehPayCalcRemaining">${escapeHtml(authBalFormatted)} DEMO</strong></span>
+                                    </div>
+                                    <div id="vehPayAmountError" class="hidden" style="margin-bottom:10px;padding:8px 11px;border-radius:8px;background:#fdecea;border:1px solid #f5c2c0;color:#991b1b;font-size:12.5px;font-weight:600;"></div>
+
+                                    <button type="button" id="vehPayContinueBtn" onclick="window.openVehPayConfirmStep()" disabled style="width:100%;background:#511C87;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-size:14px;font-weight:700;cursor:pointer;opacity:0.5;">
+                                        Continuar a Confirmación de Pago
+                                    </button>
+                                </div>
+
+                                <div id="vehPayConfirmSection" class="hidden" style="border:1px solid #511C87;border-radius:10px;padding:14px;background:#FAF7FF;">
+                                    <div style="font-weight:800;color:#511C87;font-size:15px;margin-bottom:8px;">Confirmar Pago de Compra de Vehículo (DEMO)</div>
+                                    <div id="vehPayConfirmRows" style="font-size:13px;margin-bottom:12px;"></div>
+                                    <div id="vehPayProcessing" class="hidden" style="margin-bottom:10px;padding:9px 12px;border-radius:8px;background:#fff3cd;border:1px solid #f0c36d;color:#6b4c00;font-size:13px;font-weight:600;">
+                                        Procesando pago y esperando confirmación efectiva del servidor receptor COPART DEMO...
+                                    </div>
+                                    <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+                                        <button type="button" id="vehPayCancelConfirmBtn" onclick="window.cancelVehPayConfirmStep()" style="background:#ffffff;color:#1D1A21;border:1px solid #d4cfe0;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;">
+                                            Volver / Editar
+                                        </button>
+                                        <button type="button" id="vehPayConfirmBtn" onclick="window.executeVehiclePayment()" style="background:#059669;color:#fff;border:none;border-radius:8px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer;">
+                                            CONFIRMAR PAGO
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div id="vehPayExecError" class="hidden" style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#fdecea;border:1px solid #f5c2c0;color:#991b1b;font-size:13px;font-weight:600;"></div>
+
+                                <div id="vehPaySuccessSection" class="hidden" style="border:2px solid #10b981;border-radius:10px;padding:14px;background:#ecfdf5;">
+                                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                                        <strong style="color:#065f46;font-size:16px;">TRANSFERENCIA EXITOSA</strong>
+                                        <span style="background:#059669;color:#fff;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;">COMPLETADA</span>
+                                    </div>
+                                    <div id="vehPaySuccessRows" style="font-size:13px;margin-bottom:12px;"></div>
+                                    <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+                                        <button type="button" id="vehPayPrintReceiptBtn" onclick="window.printLastVehiclePaymentReceipt()" style="background:#511C87;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;">
+                                            Imprimir / Descargar Comprobante DEMO
+                                        </button>
+                                        <button type="button" id="vehPayDoneResetBtn" onclick="window.resetVehiclePaymentFlow()" style="background:#ffffff;color:#1D1A21;border:1px solid #a7f3d0;border-radius:8px;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;">
+                                            Realizar otro pago
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     `;
                 } else {
@@ -7256,6 +7363,7 @@ function escapeHtml(value) {
         const holder = document.getElementById("accountHolder")?.textContent || state.user?.name || "Cliente";
         const acc = document.getElementById("accountId")?.textContent || "VT-000000";
         const isCredit = m.direction === "credit";
+        const isVehDemo = m.type === "vehicle_copart_payment";
         const amt = new Intl.NumberFormat("en-US", { style: "currency", currency: m.currency || "USD" }).format(Number(m.amount || 0));
         const w = window.open("", "_blank", "width=560,height=640");
         if (!w) {
@@ -7266,20 +7374,343 @@ function escapeHtml(value) {
             <!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Comprobante ${escapeHtml(m.reference || "")}</title>
             <style>body{font-family:Arial,sans-serif;padding:30px;color:#1D1A21;max-width:500px;margin:auto}
             .card{border:1px solid #E4E4EB;border-radius:14px;padding:24px}
+            .demo-tag{background:#fff3cd;border:1px solid #f0c36d;color:#6b4c00;padding:8px;border-radius:8px;font-size:11.5px;font-weight:700;text-align:center;margin-bottom:12px}
             .amt{font-size:28px;font-weight:800;color:${isCredit ? "#511C87" : "#9b2c2c"};margin:12px 0}
             .row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #F0F0F5;font-size:14px}
             .btn{margin-top:18px;width:100%;background:#511C87;color:#fff;border:none;padding:11px;border-radius:8px;font-weight:700;cursor:pointer}
             @media print{.btn{display:none}}</style></head><body>
             <div class="card">
+                ${isVehDemo ? '<div class="demo-tag">ENTORNO DEMO / SIMULACIÓN — FONDOS FICTICIOS DE PRUEBA SIN VALOR MONETARIO REAL</div>' : ''}
                 <div style="font-weight:800;color:#511C87;font-size:18px">VeraTransfers</div>
-                <div style="font-size:12px;color:#69756f">Comprobante de Operación</div>
-                <div class="amt">${isCredit ? "+" : "-"}${amt}</div>
+                <div style="font-size:12px;color:#69756f">Comprobante de Operación${isVehDemo ? " DEMO" : ""}</div>
+                <div class="amt">${isCredit ? "+" : "-"}${amt}${isVehDemo ? " DEMO" : ""}</div>
                 <div class="row"><span>Titular</span><strong>${escapeHtml(holder)}</strong></div>
                 <div class="row"><span>Cuenta</span><strong>${escapeHtml(acc)}</strong></div>
                 <div class="row"><span>Concepto</span><strong>${escapeHtml(m.description || m.type || "Movimiento")}</strong></div>
                 <div class="row"><span>Referencia</span><strong>${escapeHtml(m.reference || "N/A")}</strong></div>
                 <div class="row"><span>Fecha</span><strong>${escapeHtml(m.created_at || "")}</strong></div>
                 <div class="row"><span>Estado</span><strong>${escapeHtml(m.status || "completed")}</strong></div>
+                <button class="btn" onclick="window.print()">Imprimir / Guardar PDF</button>
+            </div>
+            </body></html>
+        `);
+        w.document.close();
+    };
+
+    // =====================================================
+    // FLUJO INTEGRADO EN NOTIFICACIÓN EXISTENTE: COMPRA DE VEHÍCULO
+    // =====================================================
+    window._vehPayState = {
+        validatedAccount: null,
+        idempotencyKey: "",
+        lastPayment: null
+    };
+    window._vehPayKeepOpen = false;
+
+    function _newVehIdemKey() {
+        return "IDEM-VEH-" + Date.now().toString(36).toUpperCase() + "-" + Math.random().toString(16).slice(2, 8).toUpperCase();
+    }
+
+    function _fmtDemoMoney(val) {
+        return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(val || 0)) + " DEMO";
+    }
+
+    window.toggleVehiclePaymentFlow = function() {
+        const panel = document.getElementById("vehiclePaymentInlinePanel");
+        const btn = document.getElementById("openVehiclePaymentFlowBtn");
+        if (!panel) return;
+        const willOpen = panel.classList.contains("hidden");
+        window._vehPayKeepOpen = willOpen;
+        panel.classList.toggle("hidden", !willOpen);
+        if (btn) btn.textContent = willOpen ? "Ocultar formulario de pago" : "REALIZAR PAGO";
+        if (willOpen) {
+            if (!window._vehPayState.idempotencyKey) {
+                window._vehPayState.idempotencyKey = _newVehIdemKey();
+            }
+            document.getElementById("vehPayAccountInput")?.focus();
+        }
+    };
+
+    window.onVehPayAccountEdit = function() {
+        window._vehPayState.validatedAccount = null;
+        document.getElementById("vehPayLookupError")?.classList.add("hidden");
+        document.getElementById("vehPayVerifiedCard")?.classList.add("hidden");
+        document.getElementById("vehPayExecError")?.classList.add("hidden");
+        const amtInput = document.getElementById("vehPayAmountInput");
+        const conInput = document.getElementById("vehPayConceptInput");
+        const contBtn = document.getElementById("vehPayContinueBtn");
+        if (amtInput) amtInput.disabled = true;
+        if (conInput) conInput.disabled = true;
+        if (contBtn) { contBtn.disabled = true; contBtn.style.opacity = "0.5"; }
+        window.updateVehPayBalanceCalc();
+    };
+
+    window.updateVehPayBalanceCalc = function() {
+        const maxBal = Number(state.account?.balance || 0);
+        const raw = document.getElementById("vehPayAmountInput")?.value || "";
+        const val = Number(raw);
+        const maxEl = document.getElementById("vehPayCalcMax");
+        const remEl = document.getElementById("vehPayCalcRemaining");
+        const errEl = document.getElementById("vehPayAmountError");
+        const contBtn = document.getElementById("vehPayContinueBtn");
+
+        if (maxEl) maxEl.textContent = _fmtDemoMoney(maxBal);
+        if (errEl) errEl.classList.add("hidden");
+
+        if (!raw || !Number.isFinite(val) || val <= 0) {
+            if (remEl) remEl.textContent = _fmtDemoMoney(maxBal);
+            if (contBtn) { contBtn.disabled = true; contBtn.style.opacity = "0.5"; }
+            return;
+        }
+        if (Math.round(val * 100) > Math.round(maxBal * 100)) {
+            if (remEl) remEl.textContent = "Saldo insuficiente";
+            if (errEl) {
+                errEl.textContent = `El importe excede tu saldo autorizado para compra de vehículo (${_fmtDemoMoney(maxBal)}).`;
+                errEl.classList.remove("hidden");
+            }
+            if (contBtn) { contBtn.disabled = true; contBtn.style.opacity = "0.5"; }
+            return;
+        }
+        if (remEl) remEl.textContent = _fmtDemoMoney(maxBal - val);
+        const ready = Boolean(window._vehPayState.validatedAccount);
+        if (contBtn) { contBtn.disabled = !ready; contBtn.style.opacity = ready ? "1" : "0.5"; }
+    };
+
+    window.validateVehiclePayRecipient = async function() {
+        const inputEl = document.getElementById("vehPayAccountInput");
+        const errEl = document.getElementById("vehPayLookupError");
+        const cardEl = document.getElementById("vehPayVerifiedCard");
+        const btn = document.getElementById("vehPayValidateBtn");
+        const rawNum = String(inputEl?.value || "").trim().replace(/\s+/g, "");
+
+        window._vehPayState.validatedAccount = null;
+        errEl?.classList.add("hidden");
+        cardEl?.classList.add("hidden");
+        document.getElementById("vehPayExecError")?.classList.add("hidden");
+
+        if (!rawNum) {
+            if (errEl) {
+                errEl.textContent = "Ingresa manualmente el número de cuenta receptora COPART.";
+                errEl.classList.remove("hidden");
+            }
+            return;
+        }
+
+        const token = localStorage.getItem("vera_token");
+        if (btn) { btn.disabled = true; btn.textContent = "Validando..."; }
+        try {
+            const resp = await fetch(`/api/finance/vehicle-payment/lookup/${encodeURIComponent(rawNum)}`, {
+                headers: { "Authorization": "Bearer " + token }
+            });
+            const data = await resp.json().catch(() => ({ ok: false, reason: "Error validando cuenta." }));
+            if (resp.ok && data.valid && data.account) {
+                const acc = data.account;
+                window._vehPayState.validatedAccount = acc;
+                window._vehPayState.idempotencyKey = _newVehIdemKey();
+                document.getElementById("vehPayVerifiedHolder").textContent = acc.holder_name;
+                document.getElementById("vehPayVerifiedEntity").textContent = acc.entity_name;
+                document.getElementById("vehPayVerifiedNumber").textContent = acc.account_number;
+                document.getElementById("vehPayVerifiedStatus").textContent = `${acc.currency || "DEMO-USD"} · ACTIVA`;
+                cardEl?.classList.remove("hidden");
+                const amtInput = document.getElementById("vehPayAmountInput");
+                const conInput = document.getElementById("vehPayConceptInput");
+                if (amtInput) { amtInput.disabled = false; amtInput.focus(); }
+                if (conInput) conInput.disabled = false;
+                window.updateVehPayBalanceCalc();
+            } else {
+                if (errEl) {
+                    errEl.textContent = data.reason || "NO SE ENCONTRÓ LA CUENTA DESTINATARIA.";
+                    errEl.classList.remove("hidden");
+                }
+            }
+        } catch (err) {
+            if (errEl) {
+                errEl.textContent = "Error de conexión al validar la cuenta receptora.";
+                errEl.classList.remove("hidden");
+            }
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = "VALIDAR CUENTA"; }
+        }
+    };
+
+    window.openVehPayConfirmStep = function() {
+        const dest = window._vehPayState.validatedAccount;
+        const maxBal = Number(state.account?.balance || 0);
+        const amountVal = Number(document.getElementById("vehPayAmountInput")?.value || 0);
+        const conceptVal = String(document.getElementById("vehPayConceptInput")?.value || "").trim();
+        if (!dest || !Number.isFinite(amountVal) || amountVal <= 0 || Math.round(amountVal * 100) > Math.round(maxBal * 100)) {
+            window.updateVehPayBalanceCalc();
+            return;
+        }
+        const fromAcc = state.account?.account_number || ("VT-" + String(state.account?.id || 0).padStart(6, "0"));
+        const rows = [
+            ["Cuenta de Origen", `${fromAcc} (${state.user?.name || "Cliente"})`],
+            ["Cuenta Destinataria", dest.account_number],
+            ["Titular Destinatario", dest.holder_name],
+            ["Entidad Receptora", dest.entity_name],
+            ["Importe a Pagar (DEMO)", _fmtDemoMoney(amountVal)],
+            ["Saldo Restante Estimado", _fmtDemoMoney(maxBal - amountVal)],
+            ["Concepto", conceptVal || "Pago DEMO Compra de Vehículo"]
+        ];
+        document.getElementById("vehPayConfirmRows").innerHTML = rows.map(([k, v]) =>
+            `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed #d9cdf0;">
+                <span style="color:#4b5563;">${escapeHtml(k)}</span>
+                <strong style="text-align:right;font-family:monospace;">${escapeHtml(v)}</strong>
+            </div>`
+        ).join("");
+        document.getElementById("vehPayFormSection")?.classList.add("hidden");
+        document.getElementById("vehPayConfirmSection")?.classList.remove("hidden");
+        document.getElementById("vehPayExecError")?.classList.add("hidden");
+    };
+
+    window.cancelVehPayConfirmStep = function() {
+        document.getElementById("vehPayConfirmSection")?.classList.add("hidden");
+        document.getElementById("vehPayFormSection")?.classList.remove("hidden");
+    };
+
+    window.executeVehiclePayment = async function() {
+        const dest = window._vehPayState.validatedAccount;
+        if (!dest) return;
+        const amountVal = Number(document.getElementById("vehPayAmountInput")?.value || 0);
+        const amountCents = Math.round(amountVal * 100);
+        const concept = String(document.getElementById("vehPayConceptInput")?.value || "").trim();
+        const confirmBtn = document.getElementById("vehPayConfirmBtn");
+        const cancelBtn = document.getElementById("vehPayCancelConfirmBtn");
+        const procEl = document.getElementById("vehPayProcessing");
+        const errEl = document.getElementById("vehPayExecError");
+
+        errEl?.classList.add("hidden");
+        procEl?.classList.remove("hidden");
+        if (confirmBtn) confirmBtn.disabled = true;
+        if (cancelBtn) cancelBtn.disabled = true;
+
+        const token = localStorage.getItem("vera_token");
+        try {
+            const resp = await fetch("/api/finance/vehicle-payment/execute", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer " + token
+                },
+                body: JSON.stringify({
+                    to_account_number: dest.account_number,
+                    amount_cents: amountCents,
+                    concept,
+                    idempotency_key: window._vehPayState.idempotencyKey || _newVehIdemKey()
+                })
+            });
+            const data = await resp.json().catch(() => ({ ok: false, reason: "Respuesta inválida del servidor." }));
+
+            if (resp.ok && data.ok && data.payment) {
+                const p = data.payment;
+                window._vehPayState.lastPayment = p;
+                window._vehPayState.idempotencyKey = _newVehIdemKey();
+
+                // Actualizar saldo en UI e historial real SIN borrar la confirmación visible en la notificación
+                const newBal = Number(data.new_balance_cents || 0) / 100;
+                if (state.account) {
+                    state.account.balance = newBal;
+                    state.account.available_balance = newBal;
+                }
+                const balText = new Intl.NumberFormat("en-US", {
+                    style: "currency",
+                    currency: state.account?.currency || "USD"
+                }).format(newBal);
+                const clientBalEl = document.getElementById("clientBalance");
+                if (clientBalEl) clientBalEl.textContent = balText;
+                const authBalEl = document.getElementById("vehPayAuthorizedBal");
+                if (authBalEl) authBalEl.textContent = balText + " DEMO";
+
+                const successRows = [
+                    ["Identificador de Transferencia", p.transfer_id],
+                    ["Cuenta de Origen", p.from_account_number],
+                    ["Cuenta de Destino", p.to_account_number],
+                    ["Destinatario", `${p.to_holder_name} (${p.to_entity_name})`],
+                    ["Importe", _fmtDemoMoney((p.amount_cents || 0) / 100)],
+                    ["Fecha y Hora", p.completed_at || p.created_at],
+                    ["Número de Comprobante", p.receiver_receipt_code || data.receiver_receipt_code || "N/A"],
+                    ["Estado", "COMPLETADA"]
+                ];
+                document.getElementById("vehPaySuccessRows").innerHTML = successRows.map(([k, v]) =>
+                    `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed #a7f3d0;">
+                        <span style="color:#065f46;">${escapeHtml(k)}</span>
+                        <strong style="text-align:right;font-family:monospace;">${escapeHtml(v)}</strong>
+                    </div>`
+                ).join("");
+
+                document.getElementById("vehPayConfirmSection")?.classList.add("hidden");
+                document.getElementById("vehPaySuccessSection")?.classList.remove("hidden");
+                await loadClientMovements();
+            } else {
+                const rb = data.rolled_back ? " (Débito revertido automáticamente; tu saldo permanece intacto.)" : "";
+                if (errEl) {
+                    errEl.textContent = `OPERACIÓN RECHAZADA: ${data.reason || "No se pudo completar el pago."}${rb}`;
+                    errEl.classList.remove("hidden");
+                }
+                document.getElementById("vehPayConfirmSection")?.classList.add("hidden");
+                document.getElementById("vehPayFormSection")?.classList.remove("hidden");
+            }
+        } catch (err) {
+            if (errEl) {
+                errEl.textContent = "Error de comunicación al ejecutar el pago. Verifica tu saldo.";
+                errEl.classList.remove("hidden");
+            }
+            document.getElementById("vehPayConfirmSection")?.classList.add("hidden");
+            document.getElementById("vehPayFormSection")?.classList.remove("hidden");
+        } finally {
+            procEl?.classList.add("hidden");
+            if (confirmBtn) confirmBtn.disabled = false;
+            if (cancelBtn) cancelBtn.disabled = false;
+        }
+    };
+
+    window.resetVehiclePaymentFlow = function() {
+        window._vehPayState.validatedAccount = null;
+        window._vehPayState.idempotencyKey = _newVehIdemKey();
+        document.getElementById("vehPaySuccessSection")?.classList.add("hidden");
+        document.getElementById("vehPayConfirmSection")?.classList.add("hidden");
+        document.getElementById("vehPayFormSection")?.classList.remove("hidden");
+        const accIn = document.getElementById("vehPayAccountInput");
+        const amtIn = document.getElementById("vehPayAmountInput");
+        const conIn = document.getElementById("vehPayConceptInput");
+        if (accIn) accIn.value = "";
+        if (amtIn) { amtIn.value = ""; amtIn.disabled = true; }
+        if (conIn) { conIn.value = ""; conIn.disabled = true; }
+        document.getElementById("vehPayVerifiedCard")?.classList.add("hidden");
+        document.getElementById("vehPayLookupError")?.classList.add("hidden");
+        document.getElementById("vehPayExecError")?.classList.add("hidden");
+        window.updateVehPayBalanceCalc();
+    };
+
+    window.printLastVehiclePaymentReceipt = function() {
+        const p = window._vehPayState.lastPayment;
+        if (!p) return;
+        const w = window.open("", "_blank", "width=580,height=680");
+        if (!w) {
+            showToast("Permite las ventanas emergentes para ver el comprobante.", "error");
+            return;
+        }
+        w.document.write(`
+            <!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Comprobante ${escapeHtml(p.transfer_id)}</title>
+            <style>body{font-family:Arial,sans-serif;padding:28px;color:#1D1A21;max-width:520px;margin:auto}
+            .card{border:1px solid #d9cdf0;border-radius:14px;padding:22px}
+            .demo{background:#fff3cd;border:1px solid #f0c36d;color:#6b4c00;padding:9px;border-radius:8px;font-size:11.5px;font-weight:700;text-align:center;margin-bottom:14px}
+            .amt{font-size:28px;font-weight:800;color:#511C87;margin:12px 0}
+            .row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #F0F0F5;font-size:13.5px}
+            .btn{margin-top:18px;width:100%;background:#511C87;color:#fff;border:none;padding:11px;border-radius:8px;font-weight:700;cursor:pointer}
+            @media print{.btn{display:none}}</style></head><body>
+            <div class="card">
+                <div class="demo">ENTORNO DEMO / SIMULACIÓN — FONDOS FICTICIOS DE PRUEBA SIN VALOR MONETARIO REAL</div>
+                <div style="font-weight:800;color:#511C87;font-size:18px">VeraTransfers — Pago de Compra de Vehículo (DEMO)</div>
+                <div class="amt">-${escapeHtml(_fmtDemoMoney((p.amount_cents || 0) / 100))}</div>
+                <div class="row"><span>Identificador de Transferencia</span><strong>${escapeHtml(p.transfer_id)}</strong></div>
+                <div class="row"><span>Número de Comprobante COPART</span><strong>${escapeHtml(p.receiver_receipt_code || "N/A")}</strong></div>
+                <div class="row"><span>Estado</span><strong>COMPLETADA</strong></div>
+                <div class="row"><span>Cuenta de Origen</span><strong>${escapeHtml(p.from_account_number)}</strong></div>
+                <div class="row"><span>Cuenta de Destino</span><strong>${escapeHtml(p.to_account_number)}</strong></div>
+                <div class="row"><span>Destinatario</span><strong>${escapeHtml(p.to_holder_name)} (${escapeHtml(p.to_entity_name)})</strong></div>
+                <div class="row"><span>Concepto</span><strong>${escapeHtml(p.concept || "Pago DEMO Compra de Vehículo")}</strong></div>
+                <div class="row"><span>Fecha y Hora</span><strong>${escapeHtml(p.completed_at || p.created_at)}</strong></div>
                 <button class="btn" onclick="window.print()">Imprimir / Guardar PDF</button>
             </div>
             </body></html>
