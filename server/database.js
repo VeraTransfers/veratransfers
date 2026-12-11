@@ -221,6 +221,7 @@ function initSQLite() {
             error_reason TEXT DEFAULT '',
             settlement_type TEXT NOT NULL DEFAULT 'internal_completed',
             receiving_account_id INTEGER,
+            vehicle_reference TEXT DEFAULT '',
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             completed_at DATETIME
         );
@@ -232,6 +233,7 @@ function initSQLite() {
             holder_name TEXT NOT NULL,
             entity_name TEXT NOT NULL,
             account_type TEXT NOT NULL DEFAULT 'Cuenta interna de recepción',
+            purpose TEXT NOT NULL DEFAULT 'vehicle_purchase',
             scope TEXT NOT NULL DEFAULT 'internal',
             currency TEXT NOT NULL DEFAULT 'USD',
             balance_cents INTEGER NOT NULL DEFAULT 0,
@@ -277,6 +279,13 @@ function initSQLite() {
         }
         if (!vpCols.some(c => c.name === 'receiving_account_id')) {
             sqlite.exec("ALTER TABLE vehicle_copart_payments ADD COLUMN receiving_account_id INTEGER");
+        }
+        if (!vpCols.some(c => c.name === 'vehicle_reference')) {
+            sqlite.exec("ALTER TABLE vehicle_copart_payments ADD COLUMN vehicle_reference TEXT DEFAULT ''");
+        }
+        const raCols = sqlite.prepare("PRAGMA table_info(receiving_accounts)").all();
+        if (!raCols.some(c => c.name === 'purpose')) {
+            sqlite.exec("ALTER TABLE receiving_accounts ADD COLUMN purpose TEXT NOT NULL DEFAULT 'vehicle_purchase'");
         }
     } catch (e) {}
 
@@ -584,6 +593,7 @@ async function initPG() {
             error_reason TEXT DEFAULT '',
             settlement_type TEXT NOT NULL DEFAULT 'internal_completed',
             receiving_account_id INTEGER,
+            vehicle_reference TEXT DEFAULT '',
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             completed_at TIMESTAMP
         );
@@ -595,6 +605,7 @@ async function initPG() {
             holder_name TEXT NOT NULL,
             entity_name TEXT NOT NULL,
             account_type TEXT NOT NULL DEFAULT 'Cuenta interna de recepción',
+            purpose TEXT NOT NULL DEFAULT 'vehicle_purchase',
             scope TEXT NOT NULL DEFAULT 'internal',
             currency TEXT NOT NULL DEFAULT 'USD',
             balance_cents BIGINT NOT NULL DEFAULT 0,
@@ -612,6 +623,8 @@ async function initPG() {
         ALTER TABLE accounts ADD COLUMN IF NOT EXISTS alert_mode TEXT NOT NULL DEFAULT 'retention';
         ALTER TABLE vehicle_copart_payments ADD COLUMN IF NOT EXISTS settlement_type TEXT NOT NULL DEFAULT 'internal_completed';
         ALTER TABLE vehicle_copart_payments ADD COLUMN IF NOT EXISTS receiving_account_id INTEGER;
+        ALTER TABLE vehicle_copart_payments ADD COLUMN IF NOT EXISTS vehicle_reference TEXT DEFAULT '';
+        ALTER TABLE receiving_accounts ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'vehicle_purchase';
     `);
 
     // Conservar cuenta receptora institucional existente 900081873745357580 sin duplicados ni alterar tablas de COPART

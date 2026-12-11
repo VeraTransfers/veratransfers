@@ -2,7 +2,39 @@ const crypto = require("crypto");
 const express = require("express");
 const jwt = require("jsonwebtoken");
 
-const INTERNAL_ENV_NOTICE = "OPERACIÓN INTERNA VERATRANSFERS (ENTORNO DE PRUEBAS) — No representa una transferencia bancaria externa ni dinero real";
+const INTERNAL_ENV_NOTICE = "OPERACIÓN INTERNA VERATRANSFERS — COMPRA DE VEHÍCULO (ENTORNO DE PRUEBAS) — No representa una transferencia bancaria externa ni dinero real";
+const AUTHORIZED_VEHICLE_ACCOUNT_NUMBER = "900081873745357580";
+const AUTHORIZED_VEHICLE_ENTITIES = new Set(["COPART"]);
+const FORBIDDEN_RECIPIENT_REGEX = /(@|zelle|cashapp|venmo|paypal|western\s*union|remesa|personal|propia|tercero|amigo|familiar|banco\s*externo|bank\s*of\s*america|\bbofa\b|\bchase\b|wells\s*fargo|citibank|\bwire\b|\bach\b|routing|swift|iban|clabe|\+\d{1,3}[\s-]?\(?\d{3}\)?)/i;
+const VALID_VEHICLE_CONCEPT_REGEX = /(veh[ií]culo|compra|lote|subasta|unidad|auto|carro|camioneta|copart|vehicular)/i;
+
+function containsForbiddenPattern(text) {
+    return FORBIDDEN_RECIPIENT_REGEX.test(String(text || "").trim());
+}
+
+function isValidVehicleConcept(concept) {
+    const clean = String(concept || "").trim();
+    if (clean.length < 5) return false;
+    if (containsForbiddenPattern(clean)) return false;
+    return VALID_VEHICLE_CONCEPT_REGEX.test(clean);
+}
+
+function isAuthorizedVehicleReceivingAccount(acc) {
+    if (!acc) return false;
+    const accountNumber = String(acc.account_number || "").trim();
+    const entity = String(acc.entity_name || "").trim().toUpperCase();
+    const purpose = String(acc.purpose || "").trim().toLowerCase();
+    const currency = String(acc.currency || "").trim().toUpperCase();
+    return (
+        accountNumber === AUTHORIZED_VEHICLE_ACCOUNT_NUMBER &&
+        acc.status === "active" &&
+        (acc.scope || "internal") === "internal" &&
+        Number(acc.is_institutional || 0) === 1 &&
+        currency === "USD" &&
+        purpose === "vehicle_purchase" &&
+        AUTHORIZED_VEHICLE_ENTITIES.has(entity)
+    );
+}
 
 const db = require("../database");
 const {
@@ -284,72 +316,29 @@ router.post("/pay-credit", authenticate, async (req, res) => {
 });
 
 // ============================================================
-// TRANSFERENCIA INTERNA
+// TRANSFERENCIA INTERNA (BLOQUEADA — EXCLUSIVO COMPRA DE VEHÍCULOS)
 // ============================================================
 
 router.post("/transfer", authenticate, async (req, res) => {
     try {
-        const {
-            destination_account_number,
-            amount,
-            description
-        } = req.body || {};
+        await db.prepare(`
+            INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+            VALUES (?, 'BLOCKED_ALTERNATIVE_TRANSFER_ROUTE', 'user', ?, ?)
+        `).run(
+            req.user.userId,
+            req.user.userId,
+            JSON.stringify({
+                destination: String((req.body || {}).destination_account_number || "").slice(0, 64),
+                reason: "Ruta general bloqueada: solo se permiten pagos de compra de vehículos a COPART"
+            })
+        );
+    } catch (_) {}
 
-        if (!destination_account_number) {
-            return res.status(400).json({
-                ok: false,
-                error: "DESTINATION_ACCOUNT_REQUIRED"
-            });
-        }
-
-        const account = await db.prepare(`
-            SELECT id
-            FROM accounts
-            WHERE user_id = ?
-        `).get(req.user.userId);
-
-        if (!account) {
-            return res.status(404).json({
-                ok: false,
-                error: "ACCOUNT_NOT_FOUND"
-            });
-        }
-
-        const result = await transferBetweenAccounts({
-            userId: req.user.userId,
-            sourceAccountId: account.id,
-            destinationAccountNumber: String(destination_account_number).trim(),
-            amount,
-            currency: "USD",
-            description: description || "Internal test transfer"
-        });
-
-        res.status(201).json({
-            ok: true,
-            environment: "TEST",
-            transaction: result
-        });
-
-    } catch (error) {
-        console.error("POST /finance/transfer:", error);
-
-        const knownErrors = {
-            INVALID_AMOUNT: 400,
-            UNSUPPORTED_CURRENCY: 400,
-            SOURCE_ACCOUNT_NOT_FOUND: 404,
-            DESTINATION_ACCOUNT_NOT_FOUND: 404,
-            SAME_ACCOUNT: 400,
-            UNAUTHORIZED_SOURCE_ACCOUNT: 403,
-            SOURCE_ACCOUNT_NOT_ACTIVE: 403,
-            DESTINATION_ACCOUNT_NOT_ACTIVE: 403,
-            INSUFFICIENT_FUNDS: 400
-        };
-
-        return res.status(knownErrors[error.message] || 500).json({
-            ok: false,
-            error: error.message || "INTERNAL_ERROR"
-        });
-    }
+    return res.status(403).json({
+        ok: false,
+        error: "TRANSFER_ROUTE_RESTRICTED",
+        reason: "Operación bloqueada: no se permiten transferencias a cuentas personales, terceros, Zelle ni bancos externos. Únicamente se admiten pagos relacionados con compra de vehículos hacia la cuenta institucional autorizada de COPART."
+    });
 });
 
 // ============================================================
@@ -599,6 +588,7 @@ function normalizeReceivingAccount(row) {
         holder_name: row.holder_name,
         entity_name: row.entity_name,
         account_type: row.account_type,
+        purpose: row.purpose || "vehicle_purchase",
         scope: row.scope || "internal",
         currency: row.currency || "USD",
         balance_cents: Number(row.balance_cents || 0),
@@ -650,7 +640,8 @@ router.post("/admin/receiving-accounts", authenticate, requireAdmin, async (req,
         const holderName = String(body.holder_name || "").trim();
         const entityName = String(body.entity_name || "").trim();
         const accountType = String(body.account_type || "Cuenta interna de recepción").trim();
-        const scope = body.scope === "external" ? "external" : "internal";
+        const scope = String(body.scope || "internal").trim().toLowerCase();
+        const purpose = String(body.purpose || "vehicle_purchase").trim().toLowerCase();
         const currency = String(body.currency || "USD").trim().toUpperCase();
         const status = body.status === "inactive" ? "inactive" : "active";
         const maxTxCents = Number.isFinite(Number(body.max_tx_usd)) && Number(body.max_tx_usd) > 0
@@ -661,10 +652,30 @@ router.post("/admin/receiving-accounts", authenticate, requireAdmin, async (req,
             : Math.max(10000000, maxTxCents);
 
         if (!holderName) {
-            return res.status(400).json({ ok: false, reason: "El nombre del titular es obligatorio." });
+            return res.status(400).json({ ok: false, reason: "El nombre del titular institucional es obligatorio." });
         }
         if (!entityName) {
-            return res.status(400).json({ ok: false, reason: "La entidad o destinatario es obligatoria." });
+            return res.status(400).json({ ok: false, reason: "La entidad institucional es obligatoria." });
+        }
+        if (scope !== "internal") {
+            return res.status(400).json({ ok: false, reason: "No se permiten cuentas externas o bancarias ajenas al proceso de compra de vehículos." });
+        }
+        if (purpose !== "vehicle_purchase") {
+            return res.status(400).json({ ok: false, reason: "Este módulo solo admite cuentas receptoras institucionales para compra de vehículos." });
+        }
+        if (!AUTHORIZED_VEHICLE_ENTITIES.has(entityName.toUpperCase())) {
+            return res.status(400).json({ ok: false, reason: "Entidad no autorizada: únicamente se permiten cuentas institucionales autorizadas para compra de vehículos (COPART)." });
+        }
+        if (containsForbiddenPattern(holderName) || containsForbiddenPattern(entityName) || containsForbiddenPattern(accountType)) {
+            return res.status(400).json({ ok: false, reason: "No se permiten destinatarios de uso personal, terceros, Zelle ni bancos externos." });
+        }
+
+        const existingSingle = await db.prepare(`SELECT id, account_number FROM receiving_accounts WHERE account_number = ?`).get(AUTHORIZED_VEHICLE_ACCOUNT_NUMBER);
+        if (existingSingle) {
+            return res.status(409).json({
+                ok: false,
+                reason: "Este módulo mantiene una única cuenta receptora institucional autorizada. No se permiten cuentas adicionales."
+            });
         }
 
         const accountNumber = await generateUniqueReceivingNumber();
@@ -672,9 +683,9 @@ router.post("/admin/receiving-accounts", authenticate, requireAdmin, async (req,
 
         const ins = await db.prepare(`
             INSERT INTO receiving_accounts
-            (account_code, account_number, holder_name, entity_name, account_type, scope, currency, balance_cents, max_tx_cents, daily_limit_cents, status, is_institutional, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, ?)
-        `).run(accountCode, accountNumber, holderName, entityName, accountType, scope, currency, maxTxCents, dailyLimitCents, status, req.user.userId);
+            (account_code, account_number, holder_name, entity_name, account_type, purpose, scope, currency, balance_cents, max_tx_cents, daily_limit_cents, status, is_institutional, created_by)
+            VALUES (?, ?, ?, ?, ?, 'vehicle_purchase', 'internal', ?, 0, ?, ?, ?, 1, ?)
+        `).run(accountCode, accountNumber, holderName, entityName.toUpperCase(), accountType, currency, maxTxCents, dailyLimitCents, status, req.user.userId);
 
         await db.prepare(`
             INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
@@ -799,15 +810,51 @@ async function handleAutonomousRecipientLookup(req, res, requireVehicleLoan) {
             });
         }
 
-        const rawNum = String(req.params.accountNumber || "").trim().replace(/\s+/g, "");
+        const rawNum = String(req.params.accountNumber || "").trim();
         if (!rawNum) {
-            return res.status(400).json({ ok: false, valid: false, reason: "Debes ingresar el número de cuenta receptora." });
+            return res.status(400).json({ ok: false, valid: false, reason: "Debes ingresar manualmente el número de cuenta receptora autorizada." });
         }
 
-        // Consulta 100% autónoma a la base de datos propia de VeraTransfers
+        // Bloqueo estricto en backend: cuentas personales, propias, terceros, Zelle, correos, teléfonos o bancos externos
+        const ownAccNum = String(account.account_number || "").trim();
+        if (
+            containsForbiddenPattern(rawNum) ||
+            (ownAccNum && rawNum.toUpperCase() === ownAccNum.toUpperCase()) ||
+            /^VT-/i.test(rawNum)
+        ) {
+            await db.prepare(`
+                INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+                VALUES (?, 'UNAUTHORIZED_RECIPIENT_BLOCKED', 'account', ?, ?)
+            `).run(req.user.userId, account.id, JSON.stringify({ query: rawNum, reason: "personal_zelle_or_external_pattern" }));
+
+            return res.status(403).json({
+                ok: false,
+                found: false,
+                valid: false,
+                reason: "Destinatario no permitido: no se admiten cuentas propias, personales, terceros, Zelle, correos, teléfonos ni bancos externos. Solo se autoriza la cuenta receptora institucional COPART para compra de vehículos.",
+                environment_notice: INTERNAL_ENV_NOTICE
+            });
+        }
+
+        if (rawNum !== AUTHORIZED_VEHICLE_ACCOUNT_NUMBER) {
+            await db.prepare(`
+                INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+                VALUES (?, 'UNAUTHORIZED_RECIPIENT_BLOCKED', 'account', ?, ?)
+            `).run(req.user.userId, account.id, JSON.stringify({ query: rawNum, reason: "not_authorized_account_number" }));
+
+            return res.status(403).json({
+                ok: false,
+                found: false,
+                valid: false,
+                reason: "Cuenta receptora no autorizada: el número ingresado no coincide con la única cuenta institucional autorizada de COPART para compra de vehículos.",
+                environment_notice: INTERNAL_ENV_NOTICE
+            });
+        }
+
+        // Consulta 100% autónoma a la base de datos propia de VeraTransfers (coincidencia exacta por número de cuenta)
         const rec = await db.prepare(`
-            SELECT * FROM receiving_accounts WHERE account_number = ? OR account_code = ?
-        `).get(rawNum, rawNum);
+            SELECT * FROM receiving_accounts WHERE account_number = ?
+        `).get(rawNum);
 
         if (!rec) {
             await db.prepare(`
@@ -819,7 +866,7 @@ async function handleAutonomousRecipientLookup(req, res, requireVehicleLoan) {
                 ok: false,
                 found: false,
                 valid: false,
-                reason: "NO SE ENCONTRÓ LA CUENTA DESTINATARIA.",
+                reason: "NO SE ENCONTRÓ LA CUENTA DESTINATARIA. Únicamente se admite la cuenta institucional autorizada de COPART para compra de vehículos.",
                 environment_notice: INTERNAL_ENV_NOTICE
             });
         }
@@ -840,10 +887,25 @@ async function handleAutonomousRecipientLookup(req, res, requireVehicleLoan) {
             });
         }
 
+        if (!isAuthorizedVehicleReceivingAccount(normalized)) {
+            await db.prepare(`
+                INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+                VALUES (?, 'UNAUTHORIZED_RECIPIENT_BLOCKED', 'account', ?, ?)
+            `).run(req.user.userId, account.id, JSON.stringify({ query: rawNum, entity: normalized.entity_name, purpose: normalized.purpose }));
+
+            return res.status(403).json({
+                ok: false,
+                found: true,
+                valid: false,
+                reason: "Cuenta destinataria no autorizada: únicamente se admiten cuentas institucionales autorizadas para compra de vehículos (COPART).",
+                environment_notice: INTERNAL_ENV_NOTICE
+            });
+        }
+
         await db.prepare(`
             INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
             VALUES (?, 'RECIPIENT_LOOKUP_VERIFIED', 'account', ?, ?)
-        `).run(req.user.userId, account.id, JSON.stringify({ account_number: normalized.account_number, entity_name: normalized.entity_name, scope: normalized.scope }));
+        `).run(req.user.userId, account.id, JSON.stringify({ account_number: normalized.account_number, entity_name: normalized.entity_name, purpose: normalized.purpose }));
 
         return res.status(200).json({
             ok: true,
@@ -857,6 +919,7 @@ async function handleAutonomousRecipientLookup(req, res, requireVehicleLoan) {
                 holder_name: normalized.holder_name,
                 entity_name: normalized.entity_name,
                 account_type: normalized.account_type,
+                purpose: normalized.purpose,
                 scope: normalized.scope,
                 currency: normalized.currency,
                 status: normalized.status,
@@ -881,18 +944,43 @@ router.get("/recipients/lookup/:accountNumber", authenticate, (req, res) =>
 router.post("/vehicle-payment/execute", authenticate, async (req, res) => {
     try {
         const userId = req.user.userId;
-        const toAccountNumber = String(req.body.to_account_number || "").trim().replace(/\s+/g, "");
+        const toAccountNumber = String(req.body.to_account_number || "").trim();
         const amountCents = Number(req.body.amount_cents);
+        const vehicleReference = String(req.body.vehicle_reference || "").trim();
         const concept = String(req.body.concept || "").trim();
         const idempotencyKey =
             String(req.body.idempotency_key || req.headers["idempotency-key"] || "").trim() ||
             `IDEM-VEH-${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
 
         if (!toAccountNumber) {
-            return res.status(400).json({ ok: false, reason: "Debes ingresar el número de cuenta receptora." });
+            return res.status(400).json({ ok: false, reason: "Debes ingresar manualmente el número de cuenta receptora autorizada (COPART)." });
+        }
+        if (containsForbiddenPattern(toAccountNumber) || /^VT-/i.test(toAccountNumber)) {
+            return res.status(403).json({
+                ok: false,
+                reason: "Operación rechazada: no se permiten pagos hacia cuentas personales, terceros, Zelle, correos, teléfonos ni bancos externos. Únicamente se admite la cuenta institucional COPART para compra de vehículos."
+            });
+        }
+        if (toAccountNumber !== AUTHORIZED_VEHICLE_ACCOUNT_NUMBER) {
+            return res.status(403).json({
+                ok: false,
+                reason: "Cuenta receptora no autorizada: únicamente se admite la única cuenta institucional autorizada de COPART para compra de vehículos."
+            });
         }
         if (!Number.isInteger(amountCents) || amountCents <= 0) {
             return res.status(400).json({ ok: false, reason: "El importe debe ser mayor a $0.00 USD." });
+        }
+        if (!vehicleReference || vehicleReference.length < 3 || containsForbiddenPattern(vehicleReference)) {
+            return res.status(400).json({
+                ok: false,
+                reason: "Referencia obligatoria: debes indicar el número de lote, vehículo u operación asociada a la compra del vehículo."
+            });
+        }
+        if (!isValidVehicleConcept(concept)) {
+            return res.status(400).json({
+                ok: false,
+                reason: "Concepto obligatorio: la operación debe corresponder expresamente a un pago relacionado con compra de vehículo (no se permiten conceptos personales, Zelle ni remesas)."
+            });
         }
 
         const runAtomic = db.transaction(async (tx) => {
@@ -939,10 +1027,10 @@ router.post("/vehicle-payment/execute", authenticate, async (req, res) => {
                 };
             }
 
-            // 2. Validar cuenta receptora en la base de datos propia de VeraTransfers
+            // 2. Validar cuenta receptora en la base de datos propia de VeraTransfers (coincidencia exacta)
             const recRow = await tx.prepare(`
-                SELECT * FROM receiving_accounts WHERE account_number = ? OR account_code = ?
-            `).get(toAccountNumber, toAccountNumber);
+                SELECT * FROM receiving_accounts WHERE account_number = ?
+            `).get(toAccountNumber);
 
             if (!recRow) {
                 return {
@@ -958,20 +1046,29 @@ router.post("/vehicle-payment/execute", authenticate, async (req, res) => {
                 };
             }
 
-            // 3. No afirmar recepción bancaria externa sin confirmación de un proveedor autorizado
-            if (rec.scope === "external") {
-                await tx.prepare(`
-                    INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
-                    VALUES (?, 'EXTERNAL_TRANSFER_UNCONFIRMED', 'account', ?, ?)
-                `).run(userId, account.id, JSON.stringify({ to_account_number: rec.account_number, amount_cents: amountCents }));
-
+            // 3. Verificar autorización exclusiva para compra de vehículos (COPART institucional interna)
+            if (account.account_number && toAccountNumber.toUpperCase() === String(account.account_number).toUpperCase()) {
                 return {
-                    httpStatus: 422,
+                    httpStatus: 403,
                     body: {
                         ok: false,
-                        settlement_type: "external_unconfirmed",
-                        status_label: "PAGO EXTERNO NO CONFIRMADO",
-                        reason: "Destinatario externo: VeraTransfers no declara recepción bancaria externa sin confirmación de un proveedor de pagos autorizado.",
+                        reason: "Operación rechazada: no puedes transferir hacia tu propia cuenta.",
+                        environment_notice: INTERNAL_ENV_NOTICE
+                    }
+                };
+            }
+            if (rec.scope === "external" || !isAuthorizedVehicleReceivingAccount(rec)) {
+                await tx.prepare(`
+                    INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+                    VALUES (?, 'UNAUTHORIZED_RECIPIENT_BLOCKED', 'account', ?, ?)
+                `).run(userId, account.id, JSON.stringify({ to_account_number: rec.account_number, entity: rec.entity_name, purpose: rec.purpose, scope: rec.scope }));
+
+                return {
+                    httpStatus: 403,
+                    body: {
+                        ok: false,
+                        settlement_type: "unauthorized_recipient",
+                        reason: "Cuenta destinataria no autorizada: únicamente se permiten pagos internos relacionados con compra de vehículos hacia la cuenta institucional COPART.",
                         environment_notice: INTERNAL_ENV_NOTICE
                     }
                 };
@@ -1043,7 +1140,7 @@ router.post("/vehicle-payment/execute", authenticate, async (req, res) => {
             const fromAccNumber = account.account_number || ("VT-" + String(account.id).padStart(6, "0"));
             const transferId = `TRF-VEH-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
             const receiptCode = `VTR-INT-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
-            const descText = `Operación interna VeraTransfers a ${rec.holder_name} (${rec.entity_name} · Cuenta ${rec.account_number}) · Comprobante ${receiptCode}${concept ? " · " + concept : ""}`;
+            const descText = `Pago compra de vehículo (${vehicleReference}) a ${rec.holder_name} (${rec.entity_name} · Cuenta ${rec.account_number}) · Comprobante ${receiptCode} · ${concept}`;
 
             const txInsert = await tx.prepare(`
                 INSERT INTO transactions (from_account_id, to_account_id, amount_cents, currency, status, description)
@@ -1058,8 +1155,8 @@ router.post("/vehicle-payment/execute", authenticate, async (req, res) => {
 
             await tx.prepare(`
                 INSERT INTO vehicle_copart_payments
-                (transfer_id, idempotency_key, user_id, account_id, from_account_number, to_account_number, to_account_code, to_holder_name, to_entity_name, amount_cents, currency, concept, status, receiver_receipt_code, settlement_type, receiving_account_id, completed_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, 'internal_completed', ?, CURRENT_TIMESTAMP)
+                (transfer_id, idempotency_key, user_id, account_id, from_account_number, to_account_number, to_account_code, to_holder_name, to_entity_name, amount_cents, currency, concept, vehicle_reference, status, receiver_receipt_code, settlement_type, receiving_account_id, completed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, 'internal_completed', ?, CURRENT_TIMESTAMP)
             `).run(
                 transferId,
                 idempotencyKey,
@@ -1073,6 +1170,7 @@ router.post("/vehicle-payment/execute", authenticate, async (req, res) => {
                 amountCents,
                 account.currency || "USD",
                 concept,
+                vehicleReference,
                 receiptCode,
                 rec.id
             );

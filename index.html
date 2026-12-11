@@ -3421,8 +3421,8 @@
                             <input id="recHolderInput" type="text" placeholder="Ej: Cuenta Receptora Lotes TX" required style="width:100%; padding:9px 10px; border:1px solid #d4cfe0; border-radius:8px; font-size:13px;" />
                         </div>
                         <div>
-                            <label for="recEntityInput" style="display:block; font-size:11px; font-weight:700; color:#4a3f5c; margin-bottom:4px; text-transform:uppercase;">Entidad o Destinatario</label>
-                            <input id="recEntityInput" type="text" placeholder="Ej: COPART / VeraTransfers" required style="width:100%; padding:9px 10px; border:1px solid #d4cfe0; border-radius:8px; font-size:13px;" />
+                            <label for="recEntityInput" style="display:block; font-size:11px; font-weight:700; color:#4a3f5c; margin-bottom:4px; text-transform:uppercase;">Entidad Autorizada (Compra Vehículo)</label>
+                            <input id="recEntityInput" type="text" value="COPART" readonly style="width:100%; padding:9px 10px; border:1px solid #d4cfe0; border-radius:8px; font-size:13px; background:#f3effa; font-weight:700;" />
                         </div>
                         <div>
                             <label for="recTypeInput" style="display:block; font-size:11px; font-weight:700; color:#4a3f5c; margin-bottom:4px; text-transform:uppercase;">Tipo de Cuenta</label>
@@ -3947,7 +3947,7 @@
                         <span style="font-size:20px;">🚗</span>
                         <div style="flex:1;min-width:0;">
                             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:4px;">
-                                <strong style="color:#511C87;">Crédito Aprobado para Compra de Vehículo</strong>
+                                <strong style="color:#511C87;">COMPRA DE VEHÍCULO — Crédito Aprobado</strong>
                                 <button type="button" id="openVehiclePaymentFlowBtn" onclick="window.toggleVehiclePaymentFlow()" style="background:#511C87;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:700;cursor:pointer;">
                                     ${keepOpen ? "Ocultar formulario de pago" : "REALIZAR PAGO"}
                                 </button>
@@ -3969,10 +3969,10 @@
                                 <div id="vehPayFormSection">
                                     <div style="margin-bottom:10px;">
                                         <label for="vehPayAccountInput" style="display:block;font-size:12px;font-weight:700;color:#4a3f5c;margin-bottom:5px;text-transform:uppercase;">
-                                            Número de cuenta receptora COPART (ingreso manual)
+                                            Número de cuenta receptora
                                         </label>
                                         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                                            <input id="vehPayAccountInput" type="text" placeholder="Escribe el número de cuenta receptora (ej: 9000...)" autocomplete="off" oninput="window.onVehPayAccountEdit()" style="flex:1;min-width:220px;padding:9px 12px;border:1px solid #d4cfe0;border-radius:8px;font-family:monospace;font-size:14px;" />
+                                            <input id="vehPayAccountInput" name="veh_pay_manual_account" type="text" value="" placeholder="Ingresa el número de cuenta receptora" autocomplete="off" data-lpignore="true" spellcheck="false" oninput="window.onVehPayAccountEdit()" style="flex:1;min-width:220px;padding:9px 12px;border:1px solid #d4cfe0;border-radius:8px;font-family:monospace;font-size:14px;" />
                                             <button type="button" id="vehPayValidateBtn" onclick="window.validateVehiclePayRecipient()" style="background:#511C87;color:#fff;border:none;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;">
                                                 VALIDAR CUENTA
                                             </button>
@@ -3990,18 +3990,24 @@
                                         </div>
                                     </div>
 
-                                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px;">
+                                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:10px;">
                                         <div>
                                             <label for="vehPayAmountInput" style="display:block;font-size:12px;font-weight:700;color:#4a3f5c;margin-bottom:5px;text-transform:uppercase;">
-                                                Importe a pagar (DEMO-USD)
+                                                Importe en USD (DEMO)
                                             </label>
                                             <input id="vehPayAmountInput" type="number" step="0.01" min="0.01" placeholder="0.00" disabled oninput="window.updateVehPayBalanceCalc()" style="width:100%;padding:9px 12px;border:1px solid #d4cfe0;border-radius:8px;font-size:14px;" />
                                         </div>
                                         <div>
-                                            <label for="vehPayConceptInput" style="display:block;font-size:12px;font-weight:700;color:#4a3f5c;margin-bottom:5px;text-transform:uppercase;">
-                                                Concepto (opcional)
+                                            <label for="vehPayVehicleRefInput" style="display:block;font-size:12px;font-weight:700;color:#4a3f5c;margin-bottom:5px;text-transform:uppercase;">
+                                                Referencia de Vehículo / Lote (obligatoria)
                                             </label>
-                                            <input id="vehPayConceptInput" type="text" placeholder="Ej: Pago de lote vehículo" disabled style="width:100%;padding:9px 12px;border:1px solid #d4cfe0;border-radius:8px;font-size:14px;" />
+                                            <input id="vehPayVehicleRefInput" type="text" placeholder="Ej: Lote #73718546" disabled oninput="window.updateVehPayBalanceCalc()" style="width:100%;padding:9px 12px;border:1px solid #d4cfe0;border-radius:8px;font-size:14px;" required />
+                                        </div>
+                                        <div>
+                                            <label for="vehPayConceptInput" style="display:block;font-size:12px;font-weight:700;color:#4a3f5c;margin-bottom:5px;text-transform:uppercase;">
+                                                Concepto de Compra de Vehículo (obligatorio)
+                                            </label>
+                                            <input id="vehPayConceptInput" type="text" value="Pago relacionado con compra de vehículo" placeholder="Pago relacionado con compra de vehículo" disabled oninput="window.updateVehPayBalanceCalc()" style="width:100%;padding:9px 12px;border:1px solid #d4cfe0;border-radius:8px;font-size:14px;" required />
                                         </div>
                                     </div>
 
@@ -7522,9 +7528,11 @@ function escapeHtml(value) {
         document.getElementById("vehPayVerifiedCard")?.classList.add("hidden");
         document.getElementById("vehPayExecError")?.classList.add("hidden");
         const amtInput = document.getElementById("vehPayAmountInput");
+        const refInput = document.getElementById("vehPayVehicleRefInput");
         const conInput = document.getElementById("vehPayConceptInput");
         const contBtn = document.getElementById("vehPayContinueBtn");
         if (amtInput) amtInput.disabled = true;
+        if (refInput) refInput.disabled = true;
         if (conInput) conInput.disabled = true;
         if (contBtn) { contBtn.disabled = true; contBtn.style.opacity = "0.5"; }
         window.updateVehPayBalanceCalc();
@@ -7566,7 +7574,7 @@ function escapeHtml(value) {
         const errEl = document.getElementById("vehPayLookupError");
         const cardEl = document.getElementById("vehPayVerifiedCard");
         const btn = document.getElementById("vehPayValidateBtn");
-        const rawNum = String(inputEl?.value || "").trim().replace(/\s+/g, "");
+        const rawNum = String(inputEl?.value || "").trim();
 
         window._vehPayState.validatedAccount = null;
         errEl?.classList.add("hidden");
@@ -7575,7 +7583,7 @@ function escapeHtml(value) {
 
         if (!rawNum) {
             if (errEl) {
-                errEl.textContent = "Ingresa manualmente el número de cuenta receptora COPART.";
+                errEl.textContent = "Ingresa manualmente el número de cuenta receptora.";
                 errEl.classList.remove("hidden");
             }
             return;
@@ -7595,16 +7603,18 @@ function escapeHtml(value) {
                 document.getElementById("vehPayVerifiedHolder").textContent = acc.holder_name;
                 document.getElementById("vehPayVerifiedEntity").textContent = acc.entity_name;
                 document.getElementById("vehPayVerifiedNumber").textContent = acc.account_number;
-                document.getElementById("vehPayVerifiedStatus").textContent = `${acc.currency || "DEMO-USD"} · ACTIVA`;
+                document.getElementById("vehPayVerifiedStatus").textContent = `${acc.currency || "USD"} · Compra de vehículo (${acc.purpose || "vehicle_purchase"}) · ACTIVA`;
                 cardEl?.classList.remove("hidden");
                 const amtInput = document.getElementById("vehPayAmountInput");
+                const refInput = document.getElementById("vehPayVehicleRefInput");
                 const conInput = document.getElementById("vehPayConceptInput");
                 if (amtInput) { amtInput.disabled = false; amtInput.focus(); }
+                if (refInput) refInput.disabled = false;
                 if (conInput) conInput.disabled = false;
                 window.updateVehPayBalanceCalc();
             } else {
                 if (errEl) {
-                    errEl.textContent = data.reason || "NO SE ENCONTRÓ LA CUENTA DESTINATARIA.";
+                    errEl.textContent = data.reason || "Cuenta receptora no autorizada.";
                     errEl.classList.remove("hidden");
                 }
             }
@@ -7618,13 +7628,32 @@ function escapeHtml(value) {
         }
     };
 
+    const _VEH_FORBIDDEN_REGEX = /(@|zelle|cashapp|venmo|paypal|western\s*union|remesa|personal|propia|tercero|amigo|familiar|banco\s*externo|bank\s*of\s*america|\bbofa\b|\bchase\b|wells\s*fargo|citibank|\bwire\b|\bach\b|routing|swift|iban|clabe|\+\d{1,3}[\s-]?\(?\d{3}\)?)/i;
+    const _VEH_CONCEPT_REGEX = /(veh[ií]culo|compra|lote|subasta|unidad|auto|carro|camioneta|copart|vehicular)/i;
+
     window.openVehPayConfirmStep = function() {
         const dest = window._vehPayState.validatedAccount;
         const maxBal = Number(state.account?.balance || 0);
         const amountVal = Number(document.getElementById("vehPayAmountInput")?.value || 0);
+        const vehicleRefVal = String(document.getElementById("vehPayVehicleRefInput")?.value || "").trim();
         const conceptVal = String(document.getElementById("vehPayConceptInput")?.value || "").trim();
+        const errEl = document.getElementById("vehPayAmountError");
         if (!dest || !Number.isFinite(amountVal) || amountVal <= 0 || Math.round(amountVal * 100) > Math.round(maxBal * 100)) {
             window.updateVehPayBalanceCalc();
+            return;
+        }
+        if (vehicleRefVal.length < 3 || _VEH_FORBIDDEN_REGEX.test(vehicleRefVal)) {
+            if (errEl) {
+                errEl.textContent = "Debes indicar una referencia válida del vehículo o número de lote.";
+                errEl.classList.remove("hidden");
+            }
+            return;
+        }
+        if (conceptVal.length < 5 || _VEH_FORBIDDEN_REGEX.test(conceptVal) || !_VEH_CONCEPT_REGEX.test(conceptVal)) {
+            if (errEl) {
+                errEl.textContent = "Debes indicar un concepto válido relacionado con compra de vehículo (no se permiten otros conceptos).";
+                errEl.classList.remove("hidden");
+            }
             return;
         }
         const fromAcc = state.account?.account_number || ("VT-" + String(state.account?.id || 0).padStart(6, "0"));
@@ -7633,9 +7662,10 @@ function escapeHtml(value) {
             ["Cuenta Destinataria", dest.account_number],
             ["Titular Destinatario", dest.holder_name],
             ["Entidad Receptora", dest.entity_name],
+            ["Referencia Vehículo / Lote", vehicleRefVal],
             ["Importe a Pagar (DEMO)", _fmtDemoMoney(amountVal)],
             ["Saldo Restante Estimado", _fmtDemoMoney(maxBal - amountVal)],
-            ["Concepto", conceptVal || "Pago DEMO Compra de Vehículo"]
+            ["Concepto", conceptVal]
         ];
         document.getElementById("vehPayConfirmRows").innerHTML = rows.map(([k, v]) =>
             `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed #d9cdf0;">
@@ -7658,6 +7688,7 @@ function escapeHtml(value) {
         if (!dest) return;
         const amountVal = Number(document.getElementById("vehPayAmountInput")?.value || 0);
         const amountCents = Math.round(amountVal * 100);
+        const vehicleReference = String(document.getElementById("vehPayVehicleRefInput")?.value || "").trim();
         const concept = String(document.getElementById("vehPayConceptInput")?.value || "").trim();
         const confirmBtn = document.getElementById("vehPayConfirmBtn");
         const cancelBtn = document.getElementById("vehPayCancelConfirmBtn");
@@ -7680,6 +7711,7 @@ function escapeHtml(value) {
                 body: JSON.stringify({
                     to_account_number: dest.account_number,
                     amount_cents: amountCents,
+                    vehicle_reference: vehicleReference,
                     concept,
                     idempotency_key: window._vehPayState.idempotencyKey || _newVehIdemKey()
                 })
@@ -7712,6 +7744,7 @@ function escapeHtml(value) {
                     ["Cuenta de Origen", p.from_account_number],
                     ["Cuenta Destinataria", p.to_account_number],
                     ["Titular / Entidad", `${p.to_holder_name} (${p.to_entity_name})`],
+                    ["Referencia Vehículo / Lote", p.vehicle_reference || vehicleReference],
                     ["Importe", _fmtDemoMoney((p.amount_cents || 0) / 100)],
                     ["Fecha y Hora", p.completed_at || p.created_at],
                     ["Número de Comprobante", p.receiver_receipt_code || data.receiver_receipt_code || "N/A"]
@@ -7757,10 +7790,12 @@ function escapeHtml(value) {
         document.getElementById("vehPayFormSection")?.classList.remove("hidden");
         const accIn = document.getElementById("vehPayAccountInput");
         const amtIn = document.getElementById("vehPayAmountInput");
+        const refIn = document.getElementById("vehPayVehicleRefInput");
         const conIn = document.getElementById("vehPayConceptInput");
         if (accIn) accIn.value = "";
         if (amtIn) { amtIn.value = ""; amtIn.disabled = true; }
-        if (conIn) { conIn.value = ""; conIn.disabled = true; }
+        if (refIn) { refIn.value = ""; refIn.disabled = true; }
+        if (conIn) { conIn.value = "Pago relacionado con compra de vehículo"; conIn.disabled = true; }
         document.getElementById("vehPayVerifiedCard")?.classList.add("hidden");
         document.getElementById("vehPayLookupError")?.classList.add("hidden");
         document.getElementById("vehPayExecError")?.classList.add("hidden");
@@ -7883,8 +7918,10 @@ function escapeHtml(value) {
 
         const payload = {
             holder_name: document.getElementById("recHolderInput")?.value.trim(),
-            entity_name: document.getElementById("recEntityInput")?.value.trim(),
+            entity_name: document.getElementById("recEntityInput")?.value.trim() || "COPART",
             account_type: document.getElementById("recTypeInput")?.value.trim() || "Cuenta interna de recepción",
+            purpose: "vehicle_purchase",
+            scope: "internal",
             status: document.getElementById("recStatusSelect")?.value || "active",
             currency: "USD"
         };

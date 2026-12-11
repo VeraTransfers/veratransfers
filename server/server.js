@@ -12,9 +12,6 @@ const adminRouter = require("./routes/admin");
 const cardRouter = require("./routes/card");
 const loansRouter = require("./routes/loans");
 const supportRouter = require("./routes/support");
-const demoSandboxRouter = (!process.env.VERCEL && process.env.USE_SQLITE === "true")
-    ? require("./routes/demo_sandbox")
-    : null;
 
 const app = express();
 
@@ -72,9 +69,6 @@ ESTADO DEL SISTEMA
 ========================================= */
 
 app.use('/api/finance', financeRoutes);
-if (demoSandboxRouter) {
-    app.use('/api/demo', demoSandboxRouter);
-}
 
 app.get("/api/status", (req, res) => {
 
