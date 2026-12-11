@@ -219,8 +219,29 @@ function initSQLite() {
             status TEXT NOT NULL,
             receiver_receipt_code TEXT DEFAULT '',
             error_reason TEXT DEFAULT '',
+            settlement_type TEXT NOT NULL DEFAULT 'internal_completed',
+            receiving_account_id INTEGER,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             completed_at DATETIME
+        );
+
+        CREATE TABLE IF NOT EXISTS receiving_accounts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_code TEXT NOT NULL UNIQUE,
+            account_number TEXT NOT NULL UNIQUE,
+            holder_name TEXT NOT NULL,
+            entity_name TEXT NOT NULL,
+            account_type TEXT NOT NULL DEFAULT 'Cuenta interna de recepción',
+            scope TEXT NOT NULL DEFAULT 'internal',
+            currency TEXT NOT NULL DEFAULT 'USD',
+            balance_cents INTEGER NOT NULL DEFAULT 0,
+            max_tx_cents INTEGER NOT NULL DEFAULT 5000000,
+            daily_limit_cents INTEGER NOT NULL DEFAULT 10000000,
+            status TEXT NOT NULL DEFAULT 'active',
+            is_institutional INTEGER NOT NULL DEFAULT 0,
+            created_by INTEGER REFERENCES users(id),
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
     `);
 
@@ -237,17 +258,46 @@ function initSQLite() {
         'CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id)',
         'CREATE INDEX IF NOT EXISTS idx_accounts_user ON accounts(user_id)',
         'CREATE INDEX IF NOT EXISTS idx_cards_user ON cards(user_id)',
-        'CREATE INDEX IF NOT EXISTS idx_support_messages_user ON support_messages(user_id, created_at)'
+        'CREATE INDEX IF NOT EXISTS idx_support_messages_user ON support_messages(user_id, created_at)',
+        'CREATE INDEX IF NOT EXISTS idx_receiving_accounts_number ON receiving_accounts(account_number)'
     ];
     for (const idx of indexes) {
         sqlite.exec(idx);
     }
 
-    // Sembrar usuarios iniciales si no existen
+    // Migraciones no destructivas de columnas
     try {
         const cols = sqlite.prepare("PRAGMA table_info(accounts)").all();
         if (!cols.some(c => c.name === 'alert_mode')) {
             sqlite.exec("ALTER TABLE accounts ADD COLUMN alert_mode TEXT NOT NULL DEFAULT 'retention'");
+        }
+        const vpCols = sqlite.prepare("PRAGMA table_info(vehicle_copart_payments)").all();
+        if (!vpCols.some(c => c.name === 'settlement_type')) {
+            sqlite.exec("ALTER TABLE vehicle_copart_payments ADD COLUMN settlement_type TEXT NOT NULL DEFAULT 'internal_completed'");
+        }
+        if (!vpCols.some(c => c.name === 'receiving_account_id')) {
+            sqlite.exec("ALTER TABLE vehicle_copart_payments ADD COLUMN receiving_account_id INTEGER");
+        }
+    } catch (e) {}
+
+    // Conservar cuenta receptora institucional existente 900081873745357580 sin duplicados ni alterar historial
+    try {
+        const existingInst = sqlite.prepare("SELECT id FROM receiving_accounts WHERE account_number = ?").get("900081873745357580");
+        if (!existingInst) {
+            const histSum = sqlite.prepare("SELECT COALESCE(SUM(amount_cents), 0) AS total FROM vehicle_copart_payments WHERE to_account_number = ? AND status = 'completed'").get("900081873745357580");
+            const preservedBal = Number(histSum?.total || 0);
+            sqlite.prepare(`
+                INSERT INTO receiving_accounts
+                (account_code, account_number, holder_name, entity_name, account_type, scope, currency, balance_cents, max_tx_cents, daily_limit_cents, status, is_institutional, created_at)
+                VALUES (?, ?, ?, ?, ?, 'internal', 'USD', ?, 5000000, 10000000, 'active', 1, '2026-12-11 17:45:46')
+            `).run(
+                "COPART-DEMO-MAIN",
+                "900081873745357580",
+                "COPART — Cuenta receptora institucional",
+                "COPART",
+                "Cuenta interna de recepción",
+                preservedBal
+            );
         }
     } catch (e) {}
 
@@ -532,12 +582,70 @@ async function initPG() {
             status TEXT NOT NULL,
             receiver_receipt_code TEXT DEFAULT '',
             error_reason TEXT DEFAULT '',
+            settlement_type TEXT NOT NULL DEFAULT 'internal_completed',
+            receiving_account_id INTEGER,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             completed_at TIMESTAMP
         );
 
+        CREATE TABLE IF NOT EXISTS receiving_accounts (
+            id SERIAL PRIMARY KEY,
+            account_code TEXT NOT NULL UNIQUE,
+            account_number TEXT NOT NULL UNIQUE,
+            holder_name TEXT NOT NULL,
+            entity_name TEXT NOT NULL,
+            account_type TEXT NOT NULL DEFAULT 'Cuenta interna de recepción',
+            scope TEXT NOT NULL DEFAULT 'internal',
+            currency TEXT NOT NULL DEFAULT 'USD',
+            balance_cents BIGINT NOT NULL DEFAULT 0,
+            max_tx_cents BIGINT NOT NULL DEFAULT 5000000,
+            daily_limit_cents BIGINT NOT NULL DEFAULT 10000000,
+            status TEXT NOT NULL DEFAULT 'active',
+            is_institutional INTEGER NOT NULL DEFAULT 0,
+            created_by INTEGER REFERENCES users(id),
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_receiving_accounts_number ON receiving_accounts(account_number);
+
         ALTER TABLE accounts ADD COLUMN IF NOT EXISTS alert_mode TEXT NOT NULL DEFAULT 'retention';
+        ALTER TABLE vehicle_copart_payments ADD COLUMN IF NOT EXISTS settlement_type TEXT NOT NULL DEFAULT 'internal_completed';
+        ALTER TABLE vehicle_copart_payments ADD COLUMN IF NOT EXISTS receiving_account_id INTEGER;
     `);
+
+    // Conservar cuenta receptora institucional existente 900081873745357580 sin duplicados ni alterar tablas de COPART
+    try {
+        const existingInst = await pool.query("SELECT id FROM receiving_accounts WHERE account_number = $1", ["900081873745357580"]);
+        if (existingInst.rowCount === 0) {
+            let preservedBal = 0;
+            let preservedCreatedAt = "2026-12-11 17:45:46";
+            try {
+                const copartRow = await pool.query("SELECT balance_cents, created_at FROM copart_receiver_accounts WHERE account_number = $1 LIMIT 1", ["900081873745357580"]);
+                if (copartRow.rowCount > 0) {
+                    preservedBal = Number(copartRow.rows[0].balance_cents || 0);
+                    preservedCreatedAt = copartRow.rows[0].created_at || preservedCreatedAt;
+                }
+            } catch (_) {
+                const histSum = await pool.query("SELECT COALESCE(SUM(amount_cents), 0) AS total FROM vehicle_copart_payments WHERE to_account_number = $1 AND status = 'completed'", ["900081873745357580"]);
+                preservedBal = Number(histSum.rows[0]?.total || 0);
+            }
+            await pool.query(`
+                INSERT INTO receiving_accounts
+                (account_code, account_number, holder_name, entity_name, account_type, scope, currency, balance_cents, max_tx_cents, daily_limit_cents, status, is_institutional, created_at)
+                VALUES ($1, $2, $3, $4, $5, 'internal', 'USD', $6, 5000000, 10000000, 'active', 1, $7)
+                ON CONFLICT (account_number) DO NOTHING
+            `, [
+                "COPART-DEMO-MAIN",
+                "900081873745357580",
+                "COPART — Cuenta receptora institucional",
+                "COPART",
+                "Cuenta interna de recepción",
+                preservedBal,
+                preservedCreatedAt
+            ]);
+        }
+    } catch (e) {}
 
     // Migraciones
     await pool.query(`CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`);

@@ -3405,6 +3405,88 @@
                     </div>
                 </div>
 
+                <!-- CUENTAS RECEPTORAS PROPIAS (SOLO ADMINISTRADOR) -->
+                <div class="admin-section panel" id="adminReceivingAccountsPanel">
+                    <div class="panel-title" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                        <span>🏦 CUENTAS RECEPTORAS (Gestión Interna VeraTransfers)</span>
+                        <button type="button" onclick="window.loadAdminReceivingAccounts()" style="background:#EFE8FA; color:#511C87; border:none; border-radius:8px; padding:6px 12px; font-size:12px; font-weight:700; cursor:pointer;">Actualizar</button>
+                    </div>
+                    <div style="color:#69756f; font-size:13.5px; margin-bottom:16px;">
+                        Crea y administra las cuentas receptoras internas de VeraTransfers. El sistema genera números únicos para entregar a los clientes; los movimientos se procesan internamente sin depender de plataformas externas.
+                    </div>
+
+                    <form id="adminCreateReceivingForm" onsubmit="window.createAdminReceivingAccount(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; background:#FAF7FF; border:1px solid #e4dcf5; border-radius:10px; padding:14px; margin-bottom:16px;">
+                        <div>
+                            <label for="recHolderInput" style="display:block; font-size:11px; font-weight:700; color:#4a3f5c; margin-bottom:4px; text-transform:uppercase;">Nombre del Titular</label>
+                            <input id="recHolderInput" type="text" placeholder="Ej: Cuenta Receptora Lotes TX" required style="width:100%; padding:9px 10px; border:1px solid #d4cfe0; border-radius:8px; font-size:13px;" />
+                        </div>
+                        <div>
+                            <label for="recEntityInput" style="display:block; font-size:11px; font-weight:700; color:#4a3f5c; margin-bottom:4px; text-transform:uppercase;">Entidad o Destinatario</label>
+                            <input id="recEntityInput" type="text" placeholder="Ej: COPART / VeraTransfers" required style="width:100%; padding:9px 10px; border:1px solid #d4cfe0; border-radius:8px; font-size:13px;" />
+                        </div>
+                        <div>
+                            <label for="recTypeInput" style="display:block; font-size:11px; font-weight:700; color:#4a3f5c; margin-bottom:4px; text-transform:uppercase;">Tipo de Cuenta</label>
+                            <input id="recTypeInput" type="text" value="Cuenta interna de recepción" required style="width:100%; padding:9px 10px; border:1px solid #d4cfe0; border-radius:8px; font-size:13px;" />
+                        </div>
+                        <div>
+                            <label for="recStatusSelect" style="display:block; font-size:11px; font-weight:700; color:#4a3f5c; margin-bottom:4px; text-transform:uppercase;">Estado Inicial</label>
+                            <select id="recStatusSelect" style="width:100%; padding:9px 10px; border:1px solid #d4cfe0; border-radius:8px; font-size:13px; background:#fff;">
+                                <option value="active">Activa</option>
+                                <option value="inactive">Inactiva</option>
+                            </select>
+                        </div>
+                        <div style="display:flex; align-items:flex-end;">
+                            <button type="submit" id="adminCreateReceivingBtn" class="request-btn" style="margin:0; width:100%; padding:10px 12px; font-size:13px;">
+                                + Generar Cuenta Receptora
+                            </button>
+                        </div>
+                    </form>
+                    <div id="adminReceivingMsg" class="profile-msg hidden" style="margin-bottom:14px;"></div>
+
+                    <div style="overflow-x:auto;">
+                        <table class="clients-table">
+                            <thead>
+                                <tr>
+                                    <th>Número de Cuenta</th>
+                                    <th>ID Interno</th>
+                                    <th>Titular</th>
+                                    <th>Entidad / Tipo</th>
+                                    <th>Moneda</th>
+                                    <th>Saldo</th>
+                                    <th>Estado</th>
+                                    <th>Creación</th>
+                                    <th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminReceivingAccountsBody">
+                                <tr><td colspan="9" style="text-align:center; color:#69756f; padding:14px;">Cargando cuentas receptoras...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div id="adminReceivingMovementsBox" class="hidden" style="margin-top:16px; border:1px solid #e4dcf5; border-radius:10px; padding:14px; background:#fff;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                            <strong id="adminReceivingMovTitle" style="color:#511C87; font-size:14px;">Movimientos de Cuenta Receptora</strong>
+                            <button type="button" onclick="document.getElementById('adminReceivingMovementsBox').classList.add('hidden')" style="background:#f3f4f6; border:1px solid #d1d5db; border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer;">Cerrar</button>
+                        </div>
+                        <div style="overflow-x:auto;">
+                            <table class="clients-table">
+                                <thead>
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>ID Transacción</th>
+                                        <th>Comprobante</th>
+                                        <th>Cuenta Origen / Emisor</th>
+                                        <th>Importe</th>
+                                        <th>Estado</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="adminReceivingMovementsBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- ESTADO DE CUENTAS -->
 
                 <div class="admin-section panel">
@@ -3668,6 +3750,9 @@
                 loadAdmin();
                 if (window.loadAdminSupportThreads) {
                     window.loadAdminSupportThreads();
+                }
+                if (window.loadAdminReceivingAccounts) {
+                    window.loadAdminReceivingAccounts();
                 }
 
             } else {
@@ -3935,7 +4020,7 @@
                                     <div style="font-weight:800;color:#511C87;font-size:15px;margin-bottom:8px;">Confirmar Pago de Compra de Vehículo (DEMO)</div>
                                     <div id="vehPayConfirmRows" style="font-size:13px;margin-bottom:12px;"></div>
                                     <div id="vehPayProcessing" class="hidden" style="margin-bottom:10px;padding:9px 12px;border-radius:8px;background:#fff3cd;border:1px solid #f0c36d;color:#6b4c00;font-size:13px;font-weight:600;">
-                                        Procesando pago y esperando confirmación efectiva del servidor receptor COPART DEMO...
+                                        Procesando operación interna en VeraTransfers...
                                     </div>
                                     <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
                                         <button type="button" id="vehPayCancelConfirmBtn" onclick="window.cancelVehPayConfirmStep()" style="background:#ffffff;color:#1D1A21;border:1px solid #d4cfe0;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;">
@@ -3950,9 +4035,9 @@
                                 <div id="vehPayExecError" class="hidden" style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#fdecea;border:1px solid #f5c2c0;color:#991b1b;font-size:13px;font-weight:600;"></div>
 
                                 <div id="vehPaySuccessSection" class="hidden" style="border:2px solid #10b981;border-radius:10px;padding:14px;background:#ecfdf5;">
-                                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                                        <strong style="color:#065f46;font-size:16px;">TRANSFERENCIA EXITOSA</strong>
-                                        <span style="background:#059669;color:#fff;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;">COMPLETADA</span>
+                                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+                                        <strong style="color:#065f46;font-size:16px;">OPERACIÓN INTERNA COMPLETADA</strong>
+                                        <span style="background:#059669;color:#fff;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;">INTERNA VERATRANSFERS</span>
                                     </div>
                                     <div id="vehPaySuccessRows" style="font-size:13px;margin-bottom:12px;"></div>
                                     <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
@@ -7622,14 +7707,14 @@ function escapeHtml(value) {
                 if (authBalEl) authBalEl.textContent = balText + " DEMO";
 
                 const successRows = [
-                    ["Identificador de Transferencia", p.transfer_id],
+                    ["Estado Real", data.status_label || "OPERACIÓN INTERNA COMPLETADA"],
+                    ["Identificador de Transacción", p.transfer_id],
                     ["Cuenta de Origen", p.from_account_number],
-                    ["Cuenta de Destino", p.to_account_number],
-                    ["Destinatario", `${p.to_holder_name} (${p.to_entity_name})`],
+                    ["Cuenta Destinataria", p.to_account_number],
+                    ["Titular / Entidad", `${p.to_holder_name} (${p.to_entity_name})`],
                     ["Importe", _fmtDemoMoney((p.amount_cents || 0) / 100)],
                     ["Fecha y Hora", p.completed_at || p.created_at],
-                    ["Número de Comprobante", p.receiver_receipt_code || data.receiver_receipt_code || "N/A"],
-                    ["Estado", "COMPLETADA"]
+                    ["Número de Comprobante", p.receiver_receipt_code || data.receiver_receipt_code || "N/A"]
                 ];
                 document.getElementById("vehPaySuccessRows").innerHTML = successRows.map(([k, v]) =>
                     `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed #a7f3d0;">
@@ -7700,22 +7785,179 @@ function escapeHtml(value) {
             .btn{margin-top:18px;width:100%;background:#511C87;color:#fff;border:none;padding:11px;border-radius:8px;font-weight:700;cursor:pointer}
             @media print{.btn{display:none}}</style></head><body>
             <div class="card">
-                <div class="demo">ENTORNO DEMO / SIMULACIÓN — FONDOS FICTICIOS DE PRUEBA SIN VALOR MONETARIO REAL</div>
-                <div style="font-weight:800;color:#511C87;font-size:18px">VeraTransfers — Pago de Compra de Vehículo (DEMO)</div>
+                <div class="demo">OPERACIÓN INTERNA VERATRANSFERS (ENTORNO DE PRUEBAS) — No representa una transferencia bancaria externa ni dinero real</div>
+                <div style="font-weight:800;color:#511C87;font-size:18px">VeraTransfers — Comprobante de Operación Interna</div>
                 <div class="amt">-${escapeHtml(_fmtDemoMoney((p.amount_cents || 0) / 100))}</div>
-                <div class="row"><span>Identificador de Transferencia</span><strong>${escapeHtml(p.transfer_id)}</strong></div>
-                <div class="row"><span>Número de Comprobante COPART</span><strong>${escapeHtml(p.receiver_receipt_code || "N/A")}</strong></div>
-                <div class="row"><span>Estado</span><strong>COMPLETADA</strong></div>
+                <div class="row"><span>Estado Real</span><strong>OPERACIÓN INTERNA COMPLETADA</strong></div>
+                <div class="row"><span>Identificador de Transacción</span><strong>${escapeHtml(p.transfer_id)}</strong></div>
+                <div class="row"><span>Comprobante Interno</span><strong>${escapeHtml(p.receiver_receipt_code || "N/A")}</strong></div>
                 <div class="row"><span>Cuenta de Origen</span><strong>${escapeHtml(p.from_account_number)}</strong></div>
-                <div class="row"><span>Cuenta de Destino</span><strong>${escapeHtml(p.to_account_number)}</strong></div>
-                <div class="row"><span>Destinatario</span><strong>${escapeHtml(p.to_holder_name)} (${escapeHtml(p.to_entity_name)})</strong></div>
-                <div class="row"><span>Concepto</span><strong>${escapeHtml(p.concept || "Pago DEMO Compra de Vehículo")}</strong></div>
+                <div class="row"><span>Cuenta Destinataria</span><strong>${escapeHtml(p.to_account_number)}</strong></div>
+                <div class="row"><span>Titular / Entidad</span><strong>${escapeHtml(p.to_holder_name)} (${escapeHtml(p.to_entity_name)})</strong></div>
+                <div class="row"><span>Concepto</span><strong>${escapeHtml(p.concept || "Pago Compra de Vehículo (Interno)")}</strong></div>
                 <div class="row"><span>Fecha y Hora</span><strong>${escapeHtml(p.completed_at || p.created_at)}</strong></div>
                 <button class="btn" onclick="window.print()">Imprimir / Guardar PDF</button>
             </div>
             </body></html>
         `);
         w.document.close();
+    };
+
+    // =====================================================
+    // ADMIN: GESTIÓN DE CUENTAS RECEPTORAS PROPIAS
+    // =====================================================
+    window.loadAdminReceivingAccounts = async function() {
+        const tbody = document.getElementById("adminReceivingAccountsBody");
+        if (!tbody) return;
+        const token = localStorage.getItem("vera_token");
+        if (!token) return;
+        try {
+            const resp = await fetch("/api/finance/admin/receiving-accounts", {
+                headers: { "Authorization": "Bearer " + token }
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+                tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#991b1b;padding:12px;">${escapeHtml(data.reason || "No autorizado o error cargando cuentas.")}</td></tr>`;
+                return;
+            }
+            const list = data.accounts || [];
+            if (!list.length) {
+                tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#69756f;padding:12px;">No hay cuentas receptoras registradas.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = list.map(a => {
+                const isAct = a.status === "active";
+                const bal = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(a.balance_cents || 0) / 100);
+                return `
+                    <tr>
+                        <td style="font-family:monospace;font-weight:800;color:#511C87;">
+                            ${escapeHtml(a.account_number)}
+                            <button type="button" onclick="window.copyReceivingNumber('${escapeHtml(a.account_number)}', this)" style="margin-left:6px;padding:2px 7px;font-size:11px;border:1px solid #d4cfe0;border-radius:6px;background:#FAF7FF;cursor:pointer;">Copiar</button>
+                        </td>
+                        <td style="font-family:monospace;font-size:12px;">${escapeHtml(a.account_code)}</td>
+                        <td style="font-weight:700;">${escapeHtml(a.holder_name)}</td>
+                        <td>
+                            <div style="font-weight:700;">${escapeHtml(a.entity_name)}</div>
+                            <div style="font-size:11.5px;color:#69756f;">${escapeHtml(a.account_type)}</div>
+                        </td>
+                        <td>${escapeHtml(a.currency)}</td>
+                        <td style="font-weight:800;color:#065f46;">${escapeHtml(bal)}</td>
+                        <td>
+                            <span style="padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;background:${isAct ? "#dcfce7" : "#fee2e2"};color:${isAct ? "#166534" : "#991b1b"};">
+                                ${isAct ? "ACTIVA" : "INACTIVA"}
+                            </span>
+                        </td>
+                        <td style="font-family:monospace;font-size:11.5px;">${escapeHtml(a.created_at)}</td>
+                        <td style="white-space:nowrap;">
+                            <button type="button" onclick="window.loadAdminReceivingMovements('${escapeHtml(a.account_number)}')" style="padding:4px 8px;font-size:11.5px;border:1px solid #511C87;border-radius:6px;background:#FAF7FF;color:#511C87;font-weight:700;cursor:pointer;margin-right:4px;">
+                                Movs (${Number(a.operations_count || 0)})
+                            </button>
+                            <button type="button" onclick="window.toggleAdminReceivingStatus('${escapeHtml(a.account_number)}', '${isAct ? "inactive" : "active"}')" style="padding:4px 8px;font-size:11.5px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:#1D1A21;font-weight:600;cursor:pointer;">
+                                ${isAct ? "Desactivar" : "Activar"}
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join("");
+        } catch (err) {
+            tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#991b1b;padding:12px;">Error de conexión consultando cuentas receptoras.</td></tr>`;
+        }
+    };
+
+    window.copyReceivingNumber = async function(num, btn) {
+        try {
+            await navigator.clipboard.writeText(num);
+            if (btn) {
+                btn.textContent = "Copiado";
+                setTimeout(() => { btn.textContent = "Copiar"; }, 1300);
+            }
+        } catch (_) {}
+    };
+
+    window.createAdminReceivingAccount = async function(e) {
+        e.preventDefault();
+        const msgEl = document.getElementById("adminReceivingMsg");
+        const btn = document.getElementById("adminCreateReceivingBtn");
+        const token = localStorage.getItem("vera_token");
+        if (!token) return;
+
+        const payload = {
+            holder_name: document.getElementById("recHolderInput")?.value.trim(),
+            entity_name: document.getElementById("recEntityInput")?.value.trim(),
+            account_type: document.getElementById("recTypeInput")?.value.trim() || "Cuenta interna de recepción",
+            status: document.getElementById("recStatusSelect")?.value || "active",
+            currency: "USD"
+        };
+
+        if (btn) { btn.disabled = true; btn.textContent = "Generando..."; }
+        try {
+            const resp = await fetch("/api/finance/admin/receiving-accounts", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+                body: JSON.stringify(payload)
+            });
+            const data = await resp.json();
+            if (resp.ok && data.ok && data.account) {
+                if (msgEl) {
+                    msgEl.className = "profile-msg success";
+                    msgEl.textContent = `Cuenta receptora creada: ${data.account.account_number} (${data.account.account_code}) — Titular: ${data.account.holder_name}`;
+                    msgEl.classList.remove("hidden");
+                }
+                document.getElementById("recHolderInput").value = "";
+                await window.loadAdminReceivingAccounts();
+            } else if (msgEl) {
+                msgEl.className = "profile-msg error";
+                msgEl.textContent = data.reason || "No se pudo crear la cuenta receptora.";
+                msgEl.classList.remove("hidden");
+            }
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = "+ Generar Cuenta Receptora"; }
+        }
+    };
+
+    window.toggleAdminReceivingStatus = async function(accountNumber, nextStatus) {
+        const token = localStorage.getItem("vera_token");
+        if (!token) return;
+        await fetch(`/api/finance/admin/receiving-accounts/${encodeURIComponent(accountNumber)}/status`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+            body: JSON.stringify({ status: nextStatus })
+        });
+        await window.loadAdminReceivingAccounts();
+    };
+
+    window.loadAdminReceivingMovements = async function(accountNumber) {
+        const box = document.getElementById("adminReceivingMovementsBox");
+        const title = document.getElementById("adminReceivingMovTitle");
+        const tbody = document.getElementById("adminReceivingMovementsBody");
+        const token = localStorage.getItem("vera_token");
+        if (!box || !tbody || !token) return;
+        const resp = await fetch(`/api/finance/admin/receiving-accounts/${encodeURIComponent(accountNumber)}/movements`, {
+            headers: { "Authorization": "Bearer " + token }
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) return;
+        const acc = data.account;
+        const ops = data.operations || [];
+        if (title) title.textContent = `Operaciones relacionadas — ${acc.account_number} (${acc.holder_name}) · ${ops.length} registros`;
+        if (!ops.length) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#69756f;padding:12px;">Sin operaciones registradas para esta cuenta.</td></tr>`;
+        } else {
+            tbody.innerHTML = ops.map(op => {
+                const amt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(op.amount_cents || 0) / 100);
+                return `
+                    <tr>
+                        <td style="font-family:monospace;font-size:11.5px;">${escapeHtml(op.completed_at || op.created_at)}</td>
+                        <td style="font-family:monospace;font-weight:700;">${escapeHtml(op.transfer_id)}</td>
+                        <td style="font-family:monospace;">${escapeHtml(op.receiver_receipt_code || "—")}</td>
+                        <td>${escapeHtml(op.sender_name || "Cliente")} <span style="font-family:monospace;color:#69756f;">(${escapeHtml(op.from_account_number)})</span></td>
+                        <td style="font-weight:800;color:#065f46;">${escapeHtml(amt)}</td>
+                        <td><span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#dcfce7;color:#166534;">${escapeHtml(op.status)}</span></td>
+                    </tr>
+                `;
+            }).join("");
+        }
+        box.classList.remove("hidden");
     };
 
     window.selectedInvestRate = 6.5;
