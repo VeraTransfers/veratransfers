@@ -6,7 +6,7 @@ const DIRECTORY_API_URL = (
     process.env.COPART_RECEIVER_API_URL ||
     process.env.DEMO_DIRECTORY_API_URL ||
     process.env.COPART_DEMO_RECEIVER_URL ||
-    (process.env.VERCEL ? "https://copart-batalla-de-hinchadas.vercel.app" : "http://127.0.0.1:4100")
+    (process.env.VERCEL ? "https://copart-eight.vercel.app" : "http://127.0.0.1:4100")
 ).replace(/\/+$/, "");
 const DEMO_BRIDGE_SECRET = process.env.DEMO_BRIDGE_SECRET || "DEMO-LOCAL-BRIDGE-KEY-2026";
 const DEMO_ENV_NOTICE = "ENTORNO DEMO / SIMULACIÓN — FONDOS FICTICIOS DE PRUEBA SIN VALOR MONETARIO REAL";
